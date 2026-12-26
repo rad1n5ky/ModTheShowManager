@@ -29,7 +29,30 @@ def make_pack(fmt, w, h):
     return bytes(head + entry + payload)
 
 
+def test_chunk_methods():
+    """Every chunk replace() writes says how it is packed, also over a pack another tool wrote with raw chunks."""
+    for w, h, want in ((256, 128, texlib.LZ4), (2048, 2048, texlib.LZ4_BLOCKS)):       # 32 KiB, and 4 MiB
+        path = 'test_method.tex'
+        size = texlib.level_size(w // 4, h // 4, 16)
+        look = bytes(range(256)) * (size // 256)
+        d = bytearray(make_pack(0x16, w, h))[:0x20 + texlib.ENTRY] + look
+        struct.pack_into('<5I', d, 0x20 + 0xD0, size, size, 0, 0, 0x03010000)          # method 0: stored as it is
+        with open(path, 'wb') as f:
+            f.write(d)
+        t = texlib.Tex(path)
+        e = t.entries[0]
+        assert t.raw(e) == look
+        t.replace(e, Image.new('RGBA', (w, h), (20, 120, 60, 255)))
+        t.save(path)
+        t = texlib.Tex(path)
+        e = t.entries[0]
+        assert struct.unpack_from('<I', t.d, e['pos'] + 0xE0)[0] == 0x03010000 | want   # the rest is kept
+        assert t.image(e).getpixel((9, 9))[1] > 100
+        os.remove(path)
+
+
 def main():
+    test_chunk_methods()
     img = Image.new('RGBA', (256, 128))
     for x in range(256):
         for y in range(128):

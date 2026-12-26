@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import urllib.request
 
-REPO = 'elripalda/ModTheShowManager'
+REPO = 'rad1n5ky/ModTheShowManager'      # this fork's own releases, so the original's never replace it
 PAGE = f'https://github.com/{REPO}/releases'
 
 

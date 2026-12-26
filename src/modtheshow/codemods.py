@@ -119,6 +119,14 @@ def find_recomp(hint=None):
     home = os.path.expanduser('~')
     cands += [os.path.join(home, 'Desktop', 'RL', 'mlbts-native'), os.path.join(home, 'Desktop', 'mlbts-native'),
               os.path.join(home, 'Downloads', 'mlbts-native'), r'C:\mlbts-native']
+    # the recomp is called Fastball now, and its release folder carries the version: the newest one first
+    found = []
+    for place in (os.path.join(home, 'Desktop'), os.path.join(home, 'Downloads'), r'C:\Games', 'C:\\'):
+        try:
+            found += [os.path.join(place, n) for n in os.listdir(place) if re.match(r'fastball-\d', n, re.I)]
+        except OSError:
+            pass
+    cands += sorted(found, key=lambda p: [int(x) for x in re.findall(r'\d+', os.path.basename(p))], reverse=True)
     for c in cands:
         if c and is_recomp(c):
             return c
@@ -296,7 +304,7 @@ def globals_of(patch_text):
             if m}
 
 
-BUILD_REV = 9      # goes up when the way the manager builds changes, so an older build is offered a rebuild
+BUILD_REV = 10     # goes up when the way the manager builds changes, so an older build is offered a rebuild
 SWITCH_FILE = 'mts-code.cfg'
 SWITCH_LOG = 'mts-code.log'
 
@@ -394,14 +402,17 @@ def table_sets(patch_text):
     return out
 
 
-def wire_chunk(text):
+def wire_chunk(text, own=0):
     """One translated chunk made ready for the manager's runtime: the switch array is the manager's, every patched
-    spot counts each time it runs, and a dial's placeholder number becomes the live one. Safe to run twice."""
-    text = text.replace('rt_patch_on', 'mts_patch_on')
+    spot counts each time it runs, and a dial's placeholder number becomes the live one. own: how many sets at the
+    start of the table are the recomp's own fixes; those stay on the recomp's switches. Safe to run twice."""
+    text = re.sub(r'\brt_patch_on\[(\d+)\]', lambda m: m.group(0) if int(m.group(1)) < own
+                  else f'mts_patch_on[{int(m.group(1)) - own}]', text)
     if 'mts_patch_on' not in text:
         return text
     if 'extern uint32_t mts_dial[]' not in text:
-        text = text.replace('extern uint8_t mts_patch_on[];',
+        text = text.replace('extern uint8_t rt_patch_on[];',
+                            ('extern uint8_t rt_patch_on[];\n' if re.search(r'\brt_patch_on\[\d', text) else '') +
                             'extern uint8_t mts_patch_on[];\nextern uint32_t mts_dial[];\n'
                             'extern volatile uint32_t mts_ran[];\nvoid mts_tap(int set, uint64_t value);', 1)
 
@@ -421,9 +432,9 @@ def wire_chunk(text):
     return '\n'.join(out)
 
 
-def wire_switches(gen, patch_text, menu=MENU_FULL):
+def wire_switches(gen, patch_text, menu=MENU_FULL, own=0):
     """After the generator ran: point every patched chunk at the manager's switches, counters and dials, and add
-    their source. Returns how many chunks hold patched code."""
+    their source. own: see wire_chunk. Returns how many chunks hold the manager's patched code."""
     if menu is True:
         menu = MENU_FULL
     sets = table_sets(patch_text)
@@ -447,11 +458,11 @@ def wire_switches(gen, patch_text, menu=MENU_FULL):
             with open(path, 'rb') as f:
                 data = f.read()
             if b'rt_patch_on' in data or b'mts_patch_on' in data:
-                new = wire_chunk(data.decode('utf-8', 'surrogateescape')).encode('utf-8', 'surrogateescape')
+                new = wire_chunk(data.decode('utf-8', 'surrogateescape'), own).encode('utf-8', 'surrogateescape')
                 if new != data:
                     with open(path, 'wb') as f:
                         f.write(new)
-                changed += 1
+                changed += b'mts_patch_on' in new
                 wired += new.count(b'(uint64_t)mts_dial[')
     text = switch_source(sets, menu, dials(patch_text), menu_rows(patch_text), globals_of(patch_text))
     old = None
@@ -580,6 +591,17 @@ def game_version(recomp, exefs):
     return None
 
 
+def recomp_patches(recomp, version):
+    """The recomp's own code fixes for this game version (Fastball: the walk-up freeze), which its setup builds into
+    every game, or ''. They go in as they are and first: its prebuilt runtime switches them by their number."""
+    try:
+        with open(os.path.join(recomp, 'tools', 'data', f'patches-{version}.txt'), encoding='utf-8') as f:
+            text = f.read()
+    except OSError:
+        return ''
+    return text if table_sets(text) else ''
+
+
 def rebuild(recomp, game_root, patch_text, log=print, dial_values=None):
     """Run the recomp's generator and build with the patch table, then swap mlb.exe (the old one is kept once as
     mlb.original.exe). Returns {'exe': path, 'live': whether the dials can be turned while the game runs, 'menu':
@@ -611,13 +633,13 @@ def rebuild(recomp, game_root, patch_text, log=print, dial_values=None):
 
     def translate(text):
         with open(table, 'w', encoding='utf-8') as f:
-            f.write(lower(text))              # dials go to the generator as instructions it can read
+            f.write(theirs + '\n' + lower(text))     # dials go to the generator as instructions it can read
         failed, tail = run('Translating the game code',
                            [py, '-I', '-X', 'utf8', os.path.join(recomp, 'recomp', 'gen.py'), '--exefs', exefs,
-                            '--out', gen, '--modules', 'main,sdk'] + (['--patches', table] if patched else []))
+                            '--out', gen, '--modules', 'main,sdk'] + (['--patches', table] if patched or theirs else []))
         if failed:
             raise PatchError('Translating the game code failed:\n' + '\n'.join(tail))
-        n = wire_switches(gen, text)
+        n = wire_switches(gen, text, own=own)
         if patched and not n:
             raise PatchError('The translated code has no patched spots in it, so the code mods would do nothing. '
                              'Nothing was changed.')
@@ -626,6 +648,8 @@ def rebuild(recomp, game_root, patch_text, log=print, dial_values=None):
     version = game_version(recomp, exefs)
     if version:
         log(f'Game code: version {version}')
+    theirs = recomp_patches(recomp, version) if version else ''
+    own = len(table_sets(theirs))
     live = True
     n = translate(patch_text)
     want, got = dial_uses(patch_text), getattr(wire_switches, 'dials_wired', 0)
@@ -645,7 +669,7 @@ def rebuild(recomp, game_root, patch_text, log=print, dial_values=None):
         # the menu is the only Windows-specific code the manager adds: build again with less of it
         level -= 1
         log('Building with the plain in-game menu...' if level else 'Building without the in-game menu...')
-        wire_switches(gen, patch_text, menu=level)
+        wire_switches(gen, patch_text, menu=level, own=own)
         p = subprocess.run(cmd, cwd=recomp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                            errors='replace', creationflags=quiet)
         tail = [l for l in p.stdout.splitlines() if l.strip()][-12:]

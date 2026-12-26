@@ -102,15 +102,15 @@ class SettingsPage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(button('Modding Guide', on_click=lambda: QDesktopServices.openUrl(
-            QUrl('https://github.com/elripalda/ModTheShowManager/blob/main/docs/MODDING_GUIDE.md'))), 1)
+            QUrl('https://github.com/rad1n5ky/ModTheShowManager/blob/main/docs/MODDING_GUIDE.md'))), 1)
         row.addWidget(button('Project Page', on_click=lambda: QDesktopServices.openUrl(
-            QUrl('https://github.com/elripalda/ModTheShowManager'))), 1)
+            QUrl('https://github.com/rad1n5ky/ModTheShowManager'))), 1)
         files.lay.addLayout(row)
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(button('Open Log', on_click=self._log), 1)
         row.addWidget(button('Report a Problem', on_click=lambda: QDesktopServices.openUrl(
-            QUrl('https://github.com/elripalda/ModTheShowManager/issues'))), 1)
+            QUrl('https://github.com/rad1n5ky/ModTheShowManager/issues'))), 1)
         files.lay.addLayout(row)
         grid.addWidget(files, 1, 1)
         for i in (0, 1):

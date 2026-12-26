@@ -86,7 +86,29 @@ def test_build_tool_arguments():
     assert codemods.game_version(root, os.path.join(root, 'nowhere')) is None
 
 
+def test_recomp_fixes_stay():
+    """The recomp's own fixes come first and keep its switches; the manager's sets are numbered after them."""
+    import tempfile
+    chunk = ('extern uint8_t rt_patch_on[];\n'
+             '    if (rt_patch_on[1]) { a; } else { b; }\n'
+             '    if (rt_patch_on[2]) { c; } else { d; }\n')
+    out = codemods.wire_chunk(chunk, 2)
+    assert 'if (rt_patch_on[1]) { a; }' in out and 'if (mts_patch_on[0]) { mts_ran[0]++; c; }' in out
+    assert 'extern uint8_t rt_patch_on[];' in out and 'extern uint8_t mts_patch_on[];' in out
+    assert codemods.wire_chunk(out, 2) == out
+    only = 'extern uint8_t rt_patch_on[];\n    if (rt_patch_on[0]) { a; } else { b; }\n'
+    assert codemods.wire_chunk(only, 2) == only
+    assert 'if (mts_patch_on[1]) { mts_ran[1]++; a; }' in codemods.wire_chunk(chunk)
+    root = tempfile.mkdtemp()
+    os.makedirs(os.path.join(root, 'tools', 'data'))
+    assert codemods.recomp_patches(root, '1.0.20') == ''
+    with open(os.path.join(root, 'tools', 'data', 'patches-1.0.20.txt'), 'w') as f:
+        f.write('set  fix  MLB_FIX  1\nsite fix main 10 d503201f d503201f\n')
+    assert codemods.table_sets(codemods.recomp_patches(root, '1.0.20')) == [('fix', 'MLB_FIX', 1)]
+
+
 if __name__ == '__main__':
+    test_recomp_fixes_stay()
     test_parse()
     test_adpcm_round_trip()
     test_sadpcm_round_trip()

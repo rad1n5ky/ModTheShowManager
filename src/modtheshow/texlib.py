@@ -59,7 +59,8 @@ class Tex:
             raise ValueError(f'{path}: not a TX12NSW texture pack')
         self.entries = []
         o, first = 0x20, len(self.d)
-        while o + ENTRY <= first:
+        count = struct.unpack_from('<I', self.d, 0x14)[0]      # what follows the last entry is not one
+        while o + ENTRY <= first and len(self.entries) < count:
             e = self._entry(o)
             if not e['name'] or e['offset'] < o + ENTRY or e['offset'] >= len(self.d):
                 break
@@ -112,6 +113,8 @@ class Tex:
         return self.readable(e) and FORMATS[e['fmt']][3] and all(c.get('plan') for c in e['recs'])
 
     def raw(self, e):
+        if self.d[e['pos'] + 0xE0] == STORED:                  # other tools store small chunks as they are
+            return bytes(self.d[e['offset']:e['offset'] + e['usize']])
         return unpack(bytes(self.d[e['offset']:e['offset'] + e['psize']]), e['usize'])
 
     def image(self, e):
@@ -208,7 +211,7 @@ class Tex:
         for c in sorted(e['recs'], key=lambda c: c['rel']):
             out = bytearray()
             for i, ((mw, mh), size) in enumerate(c['plan']):
-                lv = img if (mw, mh) == img.size else img.resize((mw, mh), Image.LANCZOS)
+                lv = img if (mw, mh) == img.size else _resize(img, (mw, mh))
                 m = c['start'] + i                      # a level of the mip chain is laid out from mip 0's height
                 chained = (mw, mh) == (max(1, e['w'] >> m), max(1, e['h'] >> m))
                 data = encode_level(lv, e['fmt'], e['h'] if chained else None)
@@ -223,18 +226,30 @@ class Tex:
                 self.d.append(0)
             c.update(rel=len(self.d) - off, psize=len(data))
             self.d += data
-            struct.pack_into('<III', self.d, e['pos'] + 0xD0 + c['slot'] * 0x14, c['usize'], c['psize'], c['rel'])
+            rec = e['pos'] + 0xD0 + c['slot'] * 0x14
+            struct.pack_into('<III', self.d, rec, c['usize'], c['psize'], c['rel'])
+            self.d[rec + 0x10] = method(c['usize'])            # how the game is to unpack it, as pack() packed it
         struct.pack_into('<I', self.d, e['pos'] + 0x134, off)
         e.update(psize=e['recs'][0]['psize'], offset=off)
 
     def save(self, path):
+        # The header's data size counts from where the pack's data starts (after the table and the layout block),
+        # not from the lowest texture still in use: replaced data stays where it was, ahead of the new.
+        count, layouts = struct.unpack_from('<II', self.d, 0x14)
+        start = 0x30 + count * ENTRY + layouts
         first = min(x['offset'] for x in self.entries)
-        struct.pack_into('<I', self.d, 0x0C, len(self.d) - first)
+        struct.pack_into('<I', self.d, 0x0C, len(self.d) - min(start, first))
         open(path, 'wb').write(self.d)
 
 
 BLOCK = 0x80000      # big chunks are 512 KiB LZ4 blocks, each after a u32 of its packed size
 SINGLE = 0x200000    # the largest chunk the game keeps as one block (4 MiB and up are in blocks)
+STORED, LZ4, LZ4_BLOCKS = 0, 1, 10    # a chunk record's method (a number, not flags): as it is, one block, blocks
+
+
+def method(usize):
+    """The method number of a chunk that pack() packed."""
+    return LZ4 if usize <= SINGLE else LZ4_BLOCKS
 
 
 def unpack(data, usize):
@@ -265,8 +280,13 @@ def pack(raw):
     for i in range(0, len(raw), BLOCK):
         b = one(raw[i:i + BLOCK])
         out += struct.pack('<I', len(b)) + b
-    return bytes(out)
+    return bytes(out) + bytes(4)                   # a size of 0 ends the blocks
 
+def _resize(img, size):
+    """Resizes each channel on its own. Pillow's RGBA resize weights colour by alpha, which turns the colour of
+    alpha-0 pixels black in every smaller mip level. Normal maps keep their data in pixels with alpha 0."""
+    from PIL import Image
+    return Image.merge('RGBA', [b.resize(size, Image.LANCZOS) for b in img.split()])
 
 def encode_level(img, fmt, top_height=None):
     """One level, encoded and swizzled. top_height: the height in pixels of the texture's mip 0 when this is a
