@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QFileDialog, 
                                QPushButton, QScrollArea, QSlider, QStackedWidget, QVBoxLayout, QWidget)
 from PySide6.QtWidgets import QButtonGroup
 
+from ..texlib import resize
 from .. import uniformbuilder as UB
 from .common import button, label, section_title
 from .playerpreview import PlayerPreview
@@ -251,7 +252,7 @@ class JerseyBuilder(QWidget):
             return
         self.rel, self.entry, self.base_img = base
         k = max(1, self.base_img.width // 1024)
-        self.small = self.base_img.resize((self.base_img.width // k, self.base_img.height // k)) if k > 1 else self.base_img
+        self.small = resize(self.base_img, (self.base_img.width // k, self.base_img.height // k)) if k > 1 else self.base_img
         self.colors = [c for c, share in UB.palette(self.base_img, 8) if share > 0.002]
         st = self.state.setdefault(i, _blank())
         for n, c in enumerate(self.colors):

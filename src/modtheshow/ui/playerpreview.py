@@ -81,7 +81,7 @@ class PlayerPreview(QWidget):
         else:
             self.view = label('This PC could not start the 3D preview (OpenGL).', 'Sub')
         lay.addWidget(self.view, 1)
-        self.finder = TextureFinder(main.game, self._override)
+        self.finder = TextureFinder(main.game, self._override, main.source)
 
     def _override(self, pack, name):
         mod = self.main.active_mod(kind='Uniforms')
@@ -115,16 +115,16 @@ class PlayerPreview(QWidget):
         from ..texlib import Tex
         dst_pack = f'{self.folder}/UNIFORM.TEX'
         try:
-            with Tex(self.main.game.original(f'{src}/UNIFORM.TEX'), readonly=True) as srct, \
-                    Tex(self.main.game.original(dst_pack), readonly=True) as dstt:
+            with Tex(self.main.source(f'{src}/UNIFORM.TEX'), readonly=True) as srct, \
+                    Tex(self.main.source(dst_pack), readonly=True) as dstt:
                 for tex in ('letters-color', 'numbers-color'):
                     a, b = srct.find(tex), dstt.find(tex)
                     if not a or not b:
                         continue
                     img = srct.image(a[0])
                     if img.size != (b[0]['w'], b[0]['h']):
-                        from PIL import Image
-                        img = img.resize((b[0]['w'], b[0]['h']), Image.LANCZOS)
+                        from ..texlib import resize
+                        img = resize(img, (b[0]['w'], b[0]['h']))
                     self.main.lib.add_texture(mod, dst_pack, tex, img)
         except Exception as x:
             self.note.setText(f'Could not copy that font: {x}')

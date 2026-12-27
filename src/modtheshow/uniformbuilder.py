@@ -54,7 +54,8 @@ def apply(img, swaps=(), stripes=None, logo=None, logos=(), quality=1, erase=Non
     from PIL import Image
     quality = int(quality) if quality in (2, 4, 8) else 1
     if quality > 1:
-        img = img.convert('RGBA').resize((img.width * quality, img.height * quality), Image.LANCZOS)
+        from .texlib import resize               # keeps the colour under the mask, which the game shows
+        img = resize(img.convert('RGBA'), (img.width * quality, img.height * quality))
     src = np.asarray(img.convert('RGBA'), np.float32)
     rgb, alpha = src[:, :, :3].copy(), src[:, :, 3]
     base = np.array(palette(img, 1)[0][0], np.float32)
@@ -89,6 +90,21 @@ def apply(img, swaps=(), stripes=None, logo=None, logos=(), quality=1, erase=Non
         out.paste(art, (cx - w // 2, cy - h // 2), art)
     out.putalpha(keep)                           # the mask stays as the game made it
     return out
+
+
+def refill(img, current):
+    """img with the colour of `current` put back where img is see-through and plain black but `current` is not (an
+    image editor dropped it), or None when nothing worth asking about was lost."""
+    from .texlib import resize
+    a = np.asarray(img.convert('RGBA')).copy()
+    was = current.convert('RGBA')
+    b = np.asarray(was if was.size == img.size else resize(was, img.size))
+    lost = (a[:, :, 3] == 0) & (a[:, :, :3].max(-1) == 0) & (b[:, :, :3].max(-1) > 40)
+    if lost.mean() < 0.0005:
+        return None
+    from PIL import Image
+    a[lost, :3] = b[lost, :3]
+    return Image.fromarray(a, 'RGBA')
 
 
 def _blobs(mask):

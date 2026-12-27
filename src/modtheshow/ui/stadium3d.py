@@ -18,7 +18,7 @@ class StadiumView(QWidget):
         self.main = main
         self.folder = None
         self._token = 0
-        self.finder = TextureFinder(main.game, self._override)
+        self.finder = TextureFinder(main.game, self._override, main.source)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)

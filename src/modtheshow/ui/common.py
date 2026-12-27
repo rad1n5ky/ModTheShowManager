@@ -462,11 +462,24 @@ class Inspector(QFrame):
                                      f"higher-resolution texture instead.)")
             if r != QMessageBox.Yes:
                 return
-            img = img.resize((e['w'], e['h']), Image.LANCZOS)
+            if masked(rel):
+                from ..texlib import resize
+                img = resize(img, (e['w'], e['h']))         # keeps the colour under the mask
+            else:
+                img = img.resize((e['w'], e['h']), Image.LANCZOS)
         if masked(rel) and img.split()[3].getextrema()[0] == 255:
             # an opaque PNG keeps the game's mask, so lettering and trim still behave
             mask = tex.image(e).split()[3]
             img.putalpha(mask if mask.size == img.size else mask.resize(img.size, Image.LANCZOS))
+        if masked(rel):
+            from ..uniformbuilder import refill
+            fixed = refill(img, tex.image(e))
+            if fixed is not None and QMessageBox.question(
+                    self, 'Hidden Colour Missing',
+                    'Parts of this PNG that are see-through are plain black, where the texture has colour. Image editors '
+                    'often drop that colour when they save, and the game would draw those parts black.\n\n'
+                    'Put the colour from the current texture back there?') == QMessageBox.Yes:
+                img = fixed
         self.main.lib.add_texture(mod, rel, e['name'], img)
         self.main.changed(f'{e["name"]} saved to {mod.name}' +
                           (f' at {img.width}×{img.height}, higher resolution than the game’s' if hq else ''))

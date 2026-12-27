@@ -215,7 +215,7 @@ class ModelsPage(QWidget):
         self._mid = ml
         self.view = viewer3d.ModelView3D(self._hq()) if self.gl else ModelView()
         ml.addWidget(self.view, 1)
-        self.finder = TextureFinder(main.game, self._override)
+        self.finder = TextureFinder(main.game, self._override, main.source)
         self._token = 0
         split.addWidget(mid)
         # right: meshes and actions

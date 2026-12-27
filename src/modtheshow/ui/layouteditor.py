@@ -904,7 +904,7 @@ class LayoutEditor(QWidget):
         self._pack, self._table, self._pix_cache, self._img_cache = pack_rel, {}, {}, {}
         self._fonts = None
         try:
-            tex = self.main.tex(pack_rel)
+            tex = self.main.tex(pack_rel, stock=True)
             self._table = uilayout.Layout.texture_table([e['name'] for e in tex.entries]) if tex else {}
         except Exception:
             self._table = {}
@@ -1152,7 +1152,7 @@ class LayoutEditor(QWidget):
             keep = self.d_piece.currentIndex()
         try:
             lay = uilayout.Layout.open(self.main.game.original(self.rel))
-            tex = self.main.tex(self._pack)
+            tex = self.main.tex(self._pack, stock=True)
             samples.place_design(lay, self.design, {e['name']: (e['w'], e['h']) for e in tex.entries} if tex else None)
             for carrier, path in lay.art.items():           # the design's own pictures, shown as the game will
                 self._img_cache[carrier] = self._art(path)
@@ -1473,7 +1473,7 @@ class LayoutEditor(QWidget):
         art = getattr(self.layout, 'art', None) or {}
         if not art or not mod:
             return
-        tex = self.main.tex(self._pack)
+        tex = self.main.tex(self._pack, stock=True)
         for carrier, path in art.items():
             e = next((e for e in tex.entries if e['name'] == carrier), None)
             if e is not None:
@@ -1827,7 +1827,7 @@ class LayoutEditor(QWidget):
             elif hit and os.path.exists(hit[1]):
                 img = Image.open(hit[1]).convert('RGBA')
             else:
-                tex = self.main.tex(self._pack)
+                tex = self.main.tex(self._pack, stock=True)
                 e = next(e for e in tex.entries if e['name'] == name)
                 img = tex.image(e).convert('RGBA')
             if max(img.size) > 1024:
@@ -1916,7 +1916,7 @@ class LayoutEditor(QWidget):
             try:
                 pack, name = teamart.logo_name(abbr, city_connect=city_connect)
                 if pack in self.main.game.file_set():
-                    tex = self.main.tex(pack)
+                    tex = self.main.tex(pack, stock=True)
                     e = next((e for e in tex.entries if e['name'].lower() == name), None)
                     img = tex.image(e).convert('RGBA') if e else None
             except Exception:
@@ -2183,7 +2183,7 @@ class LayoutEditor(QWidget):
             return
         try:
             from PIL import Image
-            tex = self.main.tex(self._pack)
+            tex = self.main.tex(self._pack, stock=True)
             e = next(e for e in tex.entries if e['name'] == name)
             img = Image.open(path).convert('RGBA')
             if img.size != (e['w'], e['h']) and not tex.can_grow(e, img.size):
@@ -2223,7 +2223,7 @@ class LayoutEditor(QWidget):
             return Image.open(own).convert('RGBA')
         if hit and os.path.exists(hit[1]):
             return Image.open(hit[1]).convert('RGBA')
-        tex = self.main.tex(fontlib.SHEETS)
+        tex = self.main.tex(fontlib.SHEETS, stock=True)
         e = next(e for e in tex.entries if e['name'] == 'english')
         return tex.image(e)
 

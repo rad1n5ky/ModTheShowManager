@@ -51,8 +51,24 @@ def test_chunk_methods():
         os.remove(path)
 
 
+def test_colour_under_mask():
+    """Colour under alpha 0 (jersey piping) survives the jersey builder at every size, and can be put back."""
+    from modtheshow import uniformbuilder as UB
+    img = Image.new('RGBA', (512, 256), (16, 32, 52, 255))
+    img.paste((140, 203, 206, 0), (100, 0, 116, 256))
+    logo = Image.new('RGBA', (20, 20), (255, 255, 255, 255))
+    for q in (1, 2, 4):
+        out = UB.apply(img, logos=[dict(image=logo, x=.6, y=.5, width=.1)], quality=q)
+        assert out.getpixel((108 * q, 100 * q)) == (140, 203, 206, 0), q
+    lost = img.copy()
+    lost.paste((0, 0, 0, 0), (100, 0, 116, 256))
+    assert UB.refill(lost, img).getpixel((108, 100)) == (140, 203, 206, 0)
+    assert UB.refill(img, img) is None
+
+
 def main():
     test_chunk_methods()
+    test_colour_under_mask()
     img = Image.new('RGBA', (256, 128))
     for x in range(256):
         for y in range(128):

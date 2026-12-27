@@ -306,16 +306,25 @@ class MainWindow(QMainWindow):
         self.settings['last_dir'] = path if os.path.isdir(path) else os.path.dirname(path)
         self.save_settings()
 
-    def tex(self, rel):
-        """Texture pack, read from the untouched original, cached."""
-        key = rel.upper()
+    def source(self, rel):
+        """The file a preview reads: the whole copy a mod that is on brings, else the untouched original."""
+        hit = self.mod_file(rel)
+        return hit[1] if hit and os.path.exists(hit[1]) else self.game.original(rel)
+
+    def tex(self, rel, stock=False):
+        """Texture pack, cached: a mod's whole copy when it brings one, or always the original with stock."""
+        path = self.game.original(rel) if stock else self.source(rel)
+        try:
+            key = (path, os.path.getmtime(path))
+        except OSError:
+            return None
         if key in self._tex:
             self._tex.move_to_end(key)
             return self._tex[key]
         try:
-            t = Tex(self.game.original(rel))
+            t = Tex(path)
         except Exception:
-            return None
+            return None if path == self.game.original(rel) else self.tex(rel, stock=True)
         self._tex[key] = t
         while len(self._tex) > 10:
             self._tex.popitem(last=False)

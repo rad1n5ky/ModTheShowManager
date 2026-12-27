@@ -211,7 +211,7 @@ class Tex:
         for c in sorted(e['recs'], key=lambda c: c['rel']):
             out = bytearray()
             for i, ((mw, mh), size) in enumerate(c['plan']):
-                lv = img if (mw, mh) == img.size else _resize(img, (mw, mh))
+                lv = img if (mw, mh) == img.size else resize(img, (mw, mh))
                 m = c['start'] + i                      # a level of the mip chain is laid out from mip 0's height
                 chained = (mw, mh) == (max(1, e['w'] >> m), max(1, e['h'] >> m))
                 data = encode_level(lv, e['fmt'], e['h'] if chained else None)
@@ -282,7 +282,7 @@ def pack(raw):
         out += struct.pack('<I', len(b)) + b
     return bytes(out) + bytes(4)                   # a size of 0 ends the blocks
 
-def _resize(img, size):
+def resize(img, size):
     """Resizes each channel on its own. Pillow's RGBA resize weights colour by alpha, which turns the colour of
     alpha-0 pixels black in every smaller mip level. Normal maps keep their data in pixels with alpha 0."""
     from PIL import Image

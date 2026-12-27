@@ -16,8 +16,10 @@ SHARED = ['NSW/STADIUMS/PROPS', 'NSW/STADIUMS/SHARED', 'NSW/OBJECTS', 'NSW/STADI
 
 
 class TextureFinder:
-    def __init__(self, game, override=None):
-        """override(pack_rel, name) -> path of a PNG that replaces this texture, or None."""
+    def __init__(self, game, override=None, source=None):
+        """override(pack_rel, name) -> path of a PNG that replaces this texture, or None. source(pack_rel) -> the
+        pack's file to read, a mod's whole copy when there is one (the game's own unless given)."""
+        self.source = source or game.original
         self.game = game
         self.override = override
         self.uniform_folder = 'NSW/UNIFORMS/NL/ARI/HOME'   # team uniform slot used to dress player models
@@ -40,12 +42,13 @@ class TextureFinder:
 
     def names(self, pack):
         with self._lock:
-            if pack not in self._names:
+            path = self.source(pack)
+            if (pack, path) not in self._names:
                 try:
-                    self._names[pack] = {n.lower(): n for n in texlib.names(self.game.original(pack))}
+                    self._names[pack, path] = {n.lower(): n for n in texlib.names(path)}
                 except OSError:
-                    self._names[pack] = {}
-            return self._names[pack]
+                    self._names[pack, path] = {}
+            return self._names[pack, path]
 
     def candidates(self, model_rel, texname):
         folders = self._index()
@@ -94,7 +97,7 @@ class TextureFinder:
             if png and os.path.exists(png):
                 img = Image.open(png).convert('RGBA')
             else:
-                with texlib.Tex(self.game.original(pack), readonly=True) as t:
+                with texlib.Tex(self.source(pack), readonly=True) as t:
                     e = t.find(name)
                     if not e or not t.readable(e[0]):
                         return None
@@ -102,5 +105,6 @@ class TextureFinder:
         except Exception:
             return None
         if max(img.size) > max_size:
-            img.thumbnail((max_size, max_size), Image.LANCZOS)
+            k = max_size / max(img.size)
+            img = texlib.resize(img, (max(1, round(img.width * k)), max(1, round(img.height * k))))
         return img
