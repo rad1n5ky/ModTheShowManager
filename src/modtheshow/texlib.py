@@ -13,10 +13,13 @@ Entry:
   0x120 f32[4] average colour  0x130 u32 flags  0x134 u32 absolute payload offset  0x13C u16 pixel format
 Each chunk: LZ4 block, Tegra X1 block-linear swizzle, one level after another.
 """
+import hashlib
 import math
 import struct
 
 import lz4.block  # noqa: E402
+
+from . import texlayout
 
 try:
     import numpy as np
@@ -49,6 +52,7 @@ class Tex:
         """readonly maps the file instead of loading it, for looking at a few textures in a big pack. Call close()."""
         self.path = path
         self._f = None
+        self._new = {}                                         # layouts to add: {record after its hash: hash}
         if readonly:
             import mmap
             self._f = open(path, 'rb')
@@ -159,6 +163,7 @@ class Tex:
         if not self.can_grow(e, size):
             raise ValueError(f"{e['name']}: {size[0]}x{size[1]} is not {e['w']}x{e['h']} doubled")
         d, o = self.d, e['pos']
+        before = sum(c['usize'] for c in e['recs'])
         add = (size[0] // e['w']).bit_length() - 1
         preview = [c for c in e['recs'] if c['slot'] > 0 and c['start'] == 0]
         tops = {c['slot']: struct.unpack_from('<I', d, o + 0xD0 + c['slot'] * 0x14 + 0x10)[0] >> 24 for c in e['recs']}
@@ -180,8 +185,8 @@ class Tex:
                 struct.pack_into('<5I', d, o + 0xD0 + k * 0x14, 0, 0, 0, 0, 0)
         for slot, (start, count) in zip(free, chunks):
             usize = sum(sizes[start:start + count])
-            flags = (tops.get(slot, tops.get(0, 0)) << 24) | (count << 16) | (start << 8) | 1
-            struct.pack_into('<5I', d, o + 0xD0 + slot * 0x14, usize, 0, 0, 0, flags)
+            flags = (tops.get(slot, 0) << 24) | (count << 16) | (start << 8) | 1
+            struct.pack_into('<5I', d, o + 0xD0 + slot * 0x14, usize, 0, 0, sum(sizes[:start]), flags)
             recs.append(dict(slot=slot, usize=usize, psize=0, rel=len(recs), start=start, count=count))
         for n, c in enumerate(preview):
             c['rel'] = len(recs) + n                # keeps its place after the data when the payload is written
@@ -194,6 +199,60 @@ class Tex:
             c['plan'] = chunk_plan(e, c)
         if not all(c.get('plan') for c in e['recs']):
             raise ValueError(f"{e['name']}: could not lay out the larger texture")
+        total = struct.unpack_from('<I', d, 0x10)[0] + sum(c['usize'] for c in e['recs']) - before
+        struct.pack_into('<I', d, 0x10, max(0, min(total, 0xFFFFFFFF)))
+        e['grown'] = True
+
+    def _block(self):
+        """(start, end, records, bytes used) of the pack's layout block, or None when it has none to add to."""
+        count, gap = struct.unpack_from('<II', self.d, 0x14)
+        at = 0x30 + count * ENTRY
+        if at + gap > min(x['offset'] for x in self.entries):
+            return None
+        found = texlayout.records(self.d[at:at + gap])
+        return found and (at, at + gap, *found)
+
+    def _describe(self, e, chunks):
+        """Fill in the records of an entry that changed size: how many chunks it has and, for each, the texture from
+        its first level down (a hash of the data, the layout, size, sides, levels). chunks: {first level: bytes}."""
+        d, o = self.d, e['pos']
+        _, bpb, bs, _ = FORMATS[e['fmt']]
+        block = self._block()
+        main = sorted((c for c in e['recs'] if c['start'] or not c['slot']), key=lambda c: c['start'])
+        for c in main:
+            m = c['start']
+            w, h, mips = max(1, e['w'] >> m), max(1, e['h'] >> m), e['mips'] - m
+            rec = texlayout.body(w, h, mips, bpb, bs)
+            known = {**(block[2] if block else {}), **self._new}
+            if rec not in known:
+                known[rec] = self._new[rec] = texlayout.name(rec)
+            data = b''.join(chunks[k['start']] for k in main if k['start'] >= m)
+            struct.pack_into('<8s8sIHHHHI', d, o + 0x50 + c['slot'] * 0x20,
+                             hashlib.md5(data, usedforsecurity=False).digest()[:8], known[rec], len(data), w, h, 1, 1,
+                             mips)
+        d[o + 0x140] = len(main)
+
+    def _add_layouts(self):
+        """Put the new layouts into the pack's layout block; the data moves along when the block has to grow."""
+        new, self._new = self._new, {}
+        block = self._block() if new else None
+        if not block:
+            return
+        at, end, known, used = block
+        add = b''.join(name + rec for rec, name in new.items())
+        gap = max(end - at, used + len(add))
+        shift = gap - (end - at)
+        self.d[end:end] = bytes(shift)
+        self.d[at + used:at + used + len(add)] = add
+        struct.pack_into('<II', self.d, at, len(known) + len(new), gap)
+        struct.pack_into('<I', self.d, 0x18, gap)
+        if shift:
+            for o in range(0x20, at - 0x10, ENTRY):
+                off = struct.unpack_from('<I', self.d, o + 0x134)[0]
+                if off >= end:
+                    struct.pack_into('<I', self.d, o + 0x134, off + shift)
+            for e in self.entries:
+                e['offset'] += shift
 
     def replace(self, e, img):
         """Encode img, rebuild its mip levels, append the payload and point the entry at it. img is the entry's size,
@@ -207,7 +266,7 @@ class Tex:
                                  f"{e['w']}x{e['h']} (or that doubled)")
             self.grow(e, img.size)
         img = img.convert('RGBA')
-        packed = []
+        packed, plain = [], {}
         for c in sorted(e['recs'], key=lambda c: c['rel']):
             out = bytearray()
             for i, ((mw, mh), size) in enumerate(c['plan']):
@@ -218,6 +277,8 @@ class Tex:
                 out += data + bytes(size - len(data))
             out += bytes(c['usize'] - len(out))
             packed.append((c, pack(bytes(out))))
+            if e.get('grown') and (c['start'] or not c['slot']):
+                plain[c['start']] = bytes(out)
         while len(self.d) % 16:
             self.d.append(0)
         off = len(self.d)
@@ -231,8 +292,11 @@ class Tex:
             self.d[rec + 0x10] = method(c['usize'])            # how the game is to unpack it, as pack() packed it
         struct.pack_into('<I', self.d, e['pos'] + 0x134, off)
         e.update(psize=e['recs'][0]['psize'], offset=off)
+        if e.get('grown'):
+            self._describe(e, plain)
 
     def save(self, path):
+        self._add_layouts()
         # The header's data size counts from where the pack's data starts (after the table and the layout block),
         # not from the lowest texture still in use: replaced data stays where it was, ahead of the new.
         count, layouts = struct.unpack_from('<II', self.d, 0x14)

@@ -66,8 +66,43 @@ def test_colour_under_mask():
     assert UB.refill(img, img) is None
 
 
+def test_enlarged_records():
+    """A texture that grows describes its new size everywhere: slots, chunk count and offsets, and new layouts."""
+    from modtheshow import texlayout
+    assert texlayout.xxh64(b'') == 0xEF46DB3751D8E999 and texlayout.xxh64(b'a') == 0xD24EC4F1A98C6E5B
+    path, rec = 'test_grow.tex', texlayout.body(256, 128, 1, 16, 4)
+    d = bytearray(make_pack(0x16, 256, 128))
+    entry, data = d[0x20:0x20 + texlib.ENTRY], d[0x20 + texlib.ENTRY:]
+    struct.pack_into('<8s', entry, 0x58, texlayout.name(rec))
+    block = struct.pack('<II8x', 1, 0x18 + len(rec)) + texlayout.name(rec) + rec
+    struct.pack_into('<I', entry, 0x134, 0x30 + texlib.ENTRY + len(block))
+    head = bytearray(d[:0x20])
+    struct.pack_into('<II', head, 0x14, 1, len(block))
+    with open(path, 'wb') as f:
+        f.write(head + entry + bytes(16) + block + data)
+    t = texlib.Tex(path)
+    t.replace(t.entries[0], Image.new('RGBA', (1024, 512), (20, 120, 60, 255)))
+    t.save(path)
+    t = texlib.Tex(path)
+    e = t.entries[0]
+    at, end, known, _used = t._block()
+    names = set(known.values())
+    assert (e['w'], e['h'], e['mips']) == (1024, 512, 3)
+    assert len(names) == 3                         # two new; the smallest chunk is the old size, whose layout is there
+    assert t.d[e['pos'] + 0x140] == 3 == len(e['recs'])
+    full = 0
+    for c in e['recs']:
+        x, = struct.unpack_from('<I', t.d, e['pos'] + 0xD0 + c['slot'] * 0x14 + 0xC)
+        _, layout, _, w, h = struct.unpack_from('<8s8sIHH', t.d, e['pos'] + 0x50 + c['slot'] * 0x20)
+        assert x == full and layout in names and (w, h) == (1024 >> c['start'], 512 >> c['start'])
+        full += c['usize']
+    assert e['offset'] >= end and t.image(e).getpixel((900, 400))[1] > 100
+    os.remove(path)
+
+
 def main():
     test_chunk_methods()
+    test_enlarged_records()
     test_colour_under_mask()
     img = Image.new('RGBA', (256, 128))
     for x in range(256):
