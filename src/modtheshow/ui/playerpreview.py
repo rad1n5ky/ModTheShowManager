@@ -39,7 +39,7 @@ class PlayerPreview(QWidget):
         lay.setSpacing(8)
         bar = QHBoxLayout()
         bar.setSpacing(8)
-        self.name = QLineEdit(main.settings.get('preview_name', 'RIPALDA'))
+        self.name = QLineEdit(main.settings.get('preview_name', 'RADINSKY'))
         self.name.setPlaceholderText('Name on the back')
         self.name.setMaximumWidth(170)
         self.number = QLineEdit(main.settings.get('preview_number', '26'))

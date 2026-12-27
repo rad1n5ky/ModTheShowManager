@@ -9,7 +9,7 @@ import tempfile
 import urllib.request
 import zipfile
 
-REPO = 'elripalda/ModTheShowManager'
+REPO = 'rad1n5ky/ModTheShowManager'
 INDEX = f'https://raw.githubusercontent.com/{REPO}/main/community/index.json'
 SUBMIT = f'https://github.com/{REPO}/issues/new?template=share-a-mod.yml'
 GUIDE = f'https://github.com/{REPO}/blob/main/community/README.md'

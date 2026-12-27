@@ -164,7 +164,7 @@ static void mts_draw(const MtsPen *p, int w, int h) {
     char line[96];
     int i, y, set = mts_rows[mts_sel].set;
     p->box(p->to, 0, 0, w, h, RGB(16, 18, 23));
-    p->box(p->to, 0, 0, w, S(3), RGB(226, 55, 68));
+    p->box(p->to, 0, 0, w, S(3), RGB(0, 154, 68));
     if (!mts_open) {                                  /* closed: one line saying what F2 or F3 just did */
         mts_row(p, mts_sel, S(9), w);
         return;

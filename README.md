@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/banner.png" alt="Mod the Show Manager: the mod manager for the MLB The Show 26 PC recomp" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/elripalda/ModTheShowManager/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/rad1n5ky/ModTheShowManager/releases/latest"><b>Download</b></a> ·
   <a href="docs/QUICK_START.md">Quick start</a> ·
   <a href="docs/MODDING_GUIDE.md">Modding guide</a> ·
   <a href="docs/README.md">All docs</a>
@@ -32,7 +32,7 @@ isn't an emulator tool: it reads and writes the files the recomp installs from y
 
 ## Get it
 
-Download `ModTheShowManager-Setup.exe` from [Releases](https://github.com/elripalda/ModTheShowManager/releases)
+Download `ModTheShowManager-Setup.exe` from [Releases](https://github.com/rad1n5ky/ModTheShowManager/releases)
 and run it. On first start it looks for
 the game in `C:\Games\MLB The Show 26` and asks if it isn't there.
 
@@ -55,15 +55,6 @@ New here? The [quick start](docs/QUICK_START.md) gets a mod into the game in abo
 | **Mods** | Each mod is a folder. Switch them on and off, set the order, apply. Restore puts the stock game back. |
 | **Discover** | Mods other people have shared, one click to add. [Share your own](community/README.md). |
 | **Launcher** | See what state the game is in and press Play. |
-
-<p align="center">
-  <img src="docs/images/code-plugins.png" alt="Code Mods" width="49%">
-  <img src="docs/images/rosters.png" alt="Teams & Rosters" width="49%">
-</p>
-<p align="center">
-  <img src="docs/images/sounds.png" alt="Sounds" width="49%">
-  <img src="docs/images/mods.png" alt="Mods" width="49%">
-</p>
 
 ## Making a mod
 
@@ -111,7 +102,10 @@ pyinstaller ModTheShowManager.spec      # build the exe
 
 ## Credits
 
-Made by [Ripalda](https://www.elripalda.com). Runs on top of
+Made by [Radinsky](https://github.com/rad1n5ky), continuing
+[Ripalda's original Mod the Show Manager](https://github.com/elripalda/ModTheShowManager) (up to version 0.14; changes since
+are in the [patch notes](docs)). Pack layout records from
+[Fastball Mod Manager](https://github.com/987G/fastball-mod-manager) (MIT). Runs on top of
 [mlbts-native](https://github.com/sam110411/mlbts-native). Audio decoding for sound banks and ATRAC9 by
 [vgmstream](https://vgmstream.org). Fonts: Poppins, Anton (SIL Open Font License).
 

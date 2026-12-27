@@ -1,16 +1,16 @@
 ; Installer for Mod the Show Manager (Inno Setup 6). Built by CI after PyInstaller.
 #define AppName "Mod the Show Manager"
 #ifndef AppVersion
-  #define AppVersion "0.14"
+  #define AppVersion "0.15"
 #endif
 
 [Setup]
 AppId={{6C1E2B7A-3B0E-4E5B-9B55-6D2F0C9A7E11}
 AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=Ripalda
-AppPublisherURL=https://www.elripalda.com
-AppSupportURL=https://github.com/elripalda/ModTheShowManager
+AppPublisher=Radinsky
+AppPublisherURL=https://github.com/rad1n5ky/ModTheShowManager
+AppSupportURL=https://github.com/rad1n5ky/ModTheShowManager/issues
 DefaultDirName={autopf}\Mod the Show Manager
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes

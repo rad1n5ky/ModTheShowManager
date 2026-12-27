@@ -9,7 +9,7 @@
         "Roster"
       ],
       "description": "Murderers’ Row takes over the Yankees: 25 players, lineups set. Ruth and Gehrig are the game’s own legends.",
-      "url": "https://raw.githubusercontent.com/elripalda/ModTheShowManager/main/community/mods/1927-yankees.zip"
+      "url": "https://raw.githubusercontent.com/rad1n5ky/ModTheShowManager/main/community/mods/1927-yankees.zip"
     },
     {
       "id": "scorebug-bottom-left",
@@ -20,7 +20,7 @@
         "Scorebug"
       ],
       "description": "Moves the scorebug to the bottom left corner.",
-      "url": "https://raw.githubusercontent.com/elripalda/ModTheShowManager/main/community/mods/scorebug-bottom-left.zip"
+      "url": "https://raw.githubusercontent.com/rad1n5ky/ModTheShowManager/main/community/mods/scorebug-bottom-left.zip"
     },
     {
       "id": "arcade-code-mods",
@@ -31,7 +31,7 @@
         "Code mod"
       ],
       "description": "Auto PCI (now with the PCI moving on screen), Perfect-Perfect, moonshots, juiced ball, thin air and more. Tick them in Code Plugins.",
-      "url": "https://raw.githubusercontent.com/elripalda/ModTheShowManager/main/community/mods/arcade-code-mods.zip"
+      "url": "https://raw.githubusercontent.com/rad1n5ky/ModTheShowManager/main/community/mods/arcade-code-mods.zip"
     }
   ]
 }

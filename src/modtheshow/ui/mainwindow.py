@@ -105,14 +105,15 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def logo(width):
-        """The logo, recoloured dark on the light theme (the art is white)."""
+        """The logo in the theme's colours: the last line, MANAGER, in blue. The art itself is white."""
+        from PySide6.QtGui import QColor, QPainter
         pm = QPixmap(os.path.join(theme.ASSETS, 'logo.png')).scaledToWidth(width, Qt.SmoothTransformation)
-        if theme.is_light():
-            from PySide6.QtGui import QColor, QPainter
-            qp = QPainter(pm)
-            qp.setCompositionMode(QPainter.CompositionMode_SourceIn)
-            qp.fillRect(pm.rect(), QColor(theme.TEXT))
-            qp.end()
+        line = round(pm.height() * 0.698)
+        qp = QPainter(pm)
+        qp.setCompositionMode(QPainter.CompositionMode_SourceIn)
+        qp.fillRect(0, 0, pm.width(), line, QColor(theme.TEXT))
+        qp.fillRect(0, line, pm.width(), pm.height() - line, QColor(theme.BLUE))
+        qp.end()
         return pm
 
     def retheme(self):
@@ -156,6 +157,10 @@ class MainWindow(QMainWindow):
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)
         rl.addWidget(self._strip())
+        stripe = QFrame()
+        stripe.setObjectName('Stripe')
+        stripe.setFixedHeight(3)
+        rl.addWidget(stripe)
         self.stack = QStackedWidget()
         rl.addWidget(self.stack, 1)
         self.root_lay.addWidget(right, 1)
@@ -217,7 +222,7 @@ class MainWindow(QMainWindow):
                 self.nav_buttons[name] = b
                 lay.addWidget(b)
         lay.addStretch(1)
-        ver = label(f'Build {__version__} · Ripalda', 'Sub')
+        ver = label(f'Build {__version__} · Radinsky', 'Sub')
         ver.setContentsMargins(10, 4, 4, 0)
         ver.setStyleSheet('font-size: 11px;')
         lay.addWidget(ver)

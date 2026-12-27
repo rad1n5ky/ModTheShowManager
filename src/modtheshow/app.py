@@ -53,13 +53,13 @@ def main():
     if sys.platform == 'win32':
         try:
             import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Ripalda.ModTheShowManager')
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Radinsky.ModTheShowManager')
         except Exception:
             pass
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     app.setApplicationName('Mod the Show Manager')
-    app.setOrganizationName('Ripalda')
+    app.setOrganizationName('Radinsky')
     app.setWindowIcon(QIcon(os.path.join(theme.ASSETS, 'icon.ico')))
     theme.load_fonts()
     from . import game as gamemod

@@ -5,13 +5,21 @@ from PySide6.QtGui import QFontDatabase
 
 ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 
+# The colours of League Builder: Cascadian blue, white and green on Douglas-fir dark. RED is the accent (buttons, ticks,
+# sliders), whatever its colour; STRIPE is the middle of the three-colour line under the top bar.
 PALETTES = {
-    'Dark': dict(BG='#161616', S1='#1f1f1f', S2='#2b2b2b', LINE='#303030', LINE_HI='#555555', TEXT='#f4f4f4',
-                 SOFT='#d0d0d0', MUTED='#9b9b9b', RED='#e23744', RED_HI='#ef5560', AMBER='#f0a23c', ON_RED='#ffffff'),
-    'Light': dict(BG='#f1f1ef', S1='#ffffff', S2='#ebebe8', LINE='#dcdcd8', LINE_HI='#a9a9a4', TEXT='#171717',
-                  SOFT='#383838', MUTED='#6c6c6c', RED='#d42a38', RED_HI='#e04552', AMBER='#b96f00', ON_RED='#ffffff'),
-    'OLED': dict(BG='#000000', S1='#0b0b0b', S2='#191919', LINE='#232323', LINE_HI='#474747', TEXT='#f4f4f4',
-                 SOFT='#cfcfcf', MUTED='#939393', RED='#e23744', RED_HI='#ef5560', AMBER='#f0a23c', ON_RED='#ffffff'),
+    'Dark': dict(BG='#0c1310', S1='#121c17', S2='#1b2a22', LINE='#253a30', LINE_HI='#4b6b5b', TEXT='#f3f7f4',
+                 SOFT='#cfdad4', MUTED='#8fa69a', RED='#009a44', RED_HI='#00b050', AMBER='#e3b341', ON_RED='#ffffff',
+                 BLUE='#009cde', STRIPE='#ffffff', SEL='#10324a'),
+    'Light': dict(BG='#eef3f0', S1='#ffffff', S2='#e6eee9', LINE='#cddad3', LINE_HI='#93aa9e', TEXT='#13201a',
+                  SOFT='#33433b', MUTED='#56695f', RED='#00803a', RED_HI='#009a44', AMBER='#8a5d00', ON_RED='#ffffff',
+                  BLUE='#0072a8', STRIPE='#c9d6cf', SEL='#d5ebf7'),
+    'OLED': dict(BG='#000000', S1='#08100c', S2='#13201a', LINE='#1d3027', LINE_HI='#41604f', TEXT='#f3f7f4',
+                 SOFT='#cfdad4', MUTED='#8fa69a', RED='#009a44', RED_HI='#00b050', AMBER='#e3b341', ON_RED='#ffffff',
+                 BLUE='#009cde', STRIPE='#ffffff', SEL='#10324a'),
+    'Colour-blind': dict(BG='#0e1116', S1='#151a21', S2='#1f2731', LINE='#2c3642', LINE_HI='#566575', TEXT='#f4f6f8',
+                         SOFT='#d3dae1', MUTED='#9aa6b2', RED='#0072b2', RED_HI='#0a85cb', AMBER='#f0e442',
+                         ON_RED='#ffffff', BLUE='#56b4e9', STRIPE='#e69f00', SEL='#183a55'),
 }
 NAME = 'Dark'
 SCALE = 1.0
@@ -19,7 +27,7 @@ MOTION = True
 R = 14          # cards
 RC = 10         # controls
 # filled by build()
-BG = S1 = S2 = LINE = LINE_HI = TEXT = SOFT = MUTED = RED = RED_HI = AMBER = ON_RED = ''
+BG = S1 = S2 = LINE = LINE_HI = TEXT = SOFT = MUTED = RED = RED_HI = AMBER = ON_RED = BLUE = STRIPE = SEL = ''
 HOVER = PRESSED = DIM = CHECK_A = CHECK_B = ''
 QSS = ''
 
@@ -97,11 +105,13 @@ def build(name='Dark', scale=1.0):
     CHECK_A, CHECK_B = mix(S1, TEXT, 0.05), mix(S1, TEXT, 0.11)
     dis_bg = mix(S1, BG, 0.4)
     red_dim = mix(RED, BG, 0.62)
+    stripe = ('qlineargradient(x1:0, y1:0, x2:1, y2:0, '
+              f'stop:0 {BLUE}, stop:0.333 {BLUE}, stop:0.3331 {STRIPE}, stop:0.666 {STRIPE}, stop:0.6661 {RED}, stop:1 {RED})')
     QSS = f"""
 * {{ font-family: 'Poppins', 'Segoe UI', sans-serif; font-size: {px(13)}; color: {TEXT}; }}
 QMainWindow, QWidget#Root, QStackedWidget, QScrollArea, QWidget#Page {{ background: {BG}; }}
 QWidget#Sidebar {{ background: {BG}; border-right: 1px solid {LINE}; }}
-QLabel#Group {{ color: {MUTED}; font-size: {px(10)}; font-weight: 500; letter-spacing: 1.6px; padding: 0 {d(12)}px; }}
+QLabel#Group {{ color: {BLUE}; font-size: {px(10)}; font-weight: 500; letter-spacing: 1.6px; padding: 0 {d(12)}px; }}
 QLabel#H1 {{ font-size: {px(30)}; font-weight: 500; }}
 QLabel#H2 {{ font-size: {px(17)}; font-weight: 500; }}
 QLabel#StripTitle {{ font-size: {px(13)}; font-weight: 500; padding: 0 {d(16)}px; }}
@@ -114,7 +124,8 @@ QLabel#Badge {{ background: {S2}; border: none; border-radius: 11px; padding: 2p
                font-size: {px(11)}; }}
 QLabel#BadgeMod {{ background: {mix(S1, RED, 0.2)}; border: none; border-radius: 11px; padding: 2px 10px;
                   color: {mix(RED, TEXT, 0.45)}; font-size: {px(11)}; font-weight: 500; }}
-QFrame#Strip {{ background: {BG}; border-bottom: 1px solid {LINE}; }}
+QFrame#Strip {{ background: {S1}; border-bottom: 1px solid {LINE}; }}
+QFrame#Stripe {{ border: none; background: {stripe}; }}
 QFrame#Scorebug {{ background: {S1}; border: 1px solid {LINE}; border-radius: {d(19)}px; }}
 QFrame#ScoreCell {{ border-left: 1px solid {LINE}; }}
 QFrame#Panel {{ background: {S1}; border: 1px solid {LINE}; border-radius: {R}px; }}
@@ -131,15 +142,15 @@ QPushButton#Primary:disabled {{ background: {red_dim}; border-color: {red_dim}; 
 QPushButton#Nav {{ background: transparent; border: none; border-radius: {d(19)}px; text-align: left; padding: 0 {d(14)}px;
                   min-height: {d(38)}px; color: {MUTED}; font-size: {px(13)}; font-weight: 400; }}
 QPushButton#Nav:hover {{ background: {S2}; color: {TEXT}; }}
-QPushButton#Nav:checked {{ background: {TEXT}; color: {BG}; font-weight: 500; }}
+QPushButton#Nav:checked {{ background: {SEL}; color: {TEXT}; font-weight: 500; }}
 QPushButton#Nav:disabled {{ color: {DIM}; background: transparent; }}
 QPushButton#Seg {{ min-height: {d(32)}px; border-radius: {d(16)}px; padding: 0 {d(14)}px; background: transparent;
                   border: 1px solid {LINE}; color: {MUTED}; font-size: {px(12)}; }}
-QPushButton#Seg:checked {{ background: {TEXT}; color: {BG}; border-color: {TEXT}; }}
+QPushButton#Seg:checked {{ background: {SEL}; color: {TEXT}; border-color: {BLUE}; }}
 QPushButton#Chip {{ min-height: {d(30)}px; border-radius: {d(15)}px; padding: 0 {d(14)}px; background: transparent;
                    border: 1px solid {LINE}; color: {SOFT}; font-size: {px(12)}; font-weight: 400; }}
 QPushButton#Chip:hover {{ border-color: {LINE_HI}; }}
-QPushButton#Chip:checked {{ background: {TEXT}; color: {BG}; border-color: {TEXT}; font-weight: 500; }}
+QPushButton#Chip:checked {{ background: {SEL}; color: {TEXT}; border-color: {BLUE}; font-weight: 500; }}
 QPushButton#Icon {{ min-height: {d(34)}px; min-width: {d(34)}px; padding: 0 8px; background: transparent;
                    border-color: transparent; color: {MUTED}; }}
 QPushButton#Icon:hover {{ background: {S2}; border-color: {S2}; color: {TEXT}; }}
@@ -148,7 +159,7 @@ QLineEdit, QComboBox, QPlainTextEdit, QDoubleSpinBox, QSpinBox, QDateEdit {{ bac
     selection-color: {ON_RED}; }}
 QPlainTextEdit {{ padding: 8px; font-family: 'Consolas', monospace; font-size: {px(12)}; background: {S1};
     border-color: {LINE}; }}
-QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus, QDateEdit:focus {{ border-color: {LINE_HI}; }}
+QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus, QSpinBox:focus, QDateEdit:focus {{ border-color: {BLUE}; }}
 QLineEdit:disabled, QComboBox:disabled, QDoubleSpinBox:disabled, QSpinBox:disabled, QDateEdit:disabled {{ color: {DIM}; }}
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button, QSpinBox::up-button, QSpinBox::down-button {{ width: 16px;
     border: none; background: transparent; }}
@@ -174,7 +185,7 @@ QTreeWidget::item:selected, QListWidget::item:selected {{ background: {S2}; colo
 QTreeWidget {{ show-decoration-selected: 0; }}
 QTreeWidget::branch, QTreeWidget::branch:selected {{ background: transparent; }}
 QListWidget#Grid::item {{ border: 1px solid {LINE}; border-radius: 10px; margin: 4px; padding: 6px; }}
-QListWidget#Grid::item:selected {{ border-color: {TEXT}; background: {S2}; }}
+QListWidget#Grid::item:selected {{ border-color: {BLUE}; background: {S2}; }}
 QListWidget#Mods {{ padding: 0; }}
 QListWidget#Mods::item {{ padding: 0; border-radius: 0; border-bottom: 1px solid {LINE}; }}
 QListWidget#Mods::item:hover, QListWidget#Mods::item:selected {{ background: {mix(S1, S2, 0.5)}; }}
@@ -212,7 +223,7 @@ QFrame#Tile {{ background: {S2}; border: none; border-radius: {RC}px; }}
 QLabel#TileHead {{ color: {MUTED}; font-size: {px(11)}; font-weight: 700; letter-spacing: 1px; }}
 QLabel#TileValue {{ font-size: {px(16)}; font-weight: 500; }}
 QFrame#Step {{ background: {S1}; border: 1px solid {LINE}; border-radius: {R}px; }}
-QLabel#StepNum {{ background: {TEXT}; color: {BG}; border-radius: {d(17)}px; font-size: {px(14)}; font-weight: 700; }}
+QLabel#StepNum {{ background: {SEL}; color: {TEXT}; border-radius: {d(17)}px; font-size: {px(14)}; font-weight: 700; }}
 QLabel#StepTitle {{ font-weight: 500; font-size: {px(14)}; }}
 QSlider::groove:horizontal {{ height: 6px; background: {S2}; border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: {RED}; border-radius: 3px; }}

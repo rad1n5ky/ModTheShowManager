@@ -30,7 +30,7 @@ version, running on [mlbts-native](https://github.com/sam110411/mlbts-native)).
 - `ModTheShowManager.exe`: the same app without installing.
 - `ModTheShowManager-source.zip`: the source for this build.
 
-Start with the [quick start](https://github.com/elripalda/ModTheShowManager/blob/main/docs/QUICK_START.md).
+Start with the [quick start](https://github.com/rad1n5ky/ModTheShowManager/blob/main/docs/QUICK_START.md).
 
 This is an early build and mods are for offline play. If something goes wrong, open **Settings › Open Log** and
 send it over with what you were doing. Keep the logs coming, they're how this gets better.
