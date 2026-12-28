@@ -121,12 +121,13 @@ class HomePage(QWidget):
         fc = QVBoxLayout()
         fc.setSpacing(4)
         fc.addWidget(label('Arcade mods', 'CardTitle'))
-        fc.addWidget(label('Auto PCI, moonshot home runs, a juiced ball, thin air, or everyone rated 125. Switch '
+        fc.addWidget(label('Everyone rated 125, and other roster changes.' if main.game.ps5 else
+                           'Auto PCI, moonshot home runs, a juiced ball, thin air, or everyone rated 125. Switch '
                            'them on, rebuild once, and play.', 'Sub', wrap=True))
         fl.addLayout(fc, 1)
         b1 = button('Arcade Rosters', on_click=lambda: main.go('Teams & Rosters'))
         b2 = button('Code Mods', True, lambda: main.go('Code Mods'))
-        for b in (b1, b2):
+        for b in (b1,) if main.game.ps5 else (b1, b2):
             b.setMinimumWidth(170)
             fl.addWidget(b)
         lay.addWidget(feat)
@@ -154,7 +155,7 @@ class HomePage(QWidget):
 
     def refresh(self):
         for c in self.cards:
-            c.set_ready(c.title in self.main.pages)
+            c.set_ready(c.title in self.main.pages and not (self.main.game.ps5 and c.title in ('3D Models', 'Sounds')))
         lib = self.main.lib
         if not lib:
             return

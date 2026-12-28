@@ -122,6 +122,15 @@ def teams(game):
     return groups
 
 
+def ps5_kit(game, packs):
+    """The PS5 game takes the jersey and pants from UNIFORMS25 where a uniform has them there, the cap from UNIFORMS."""
+    if not getattr(game, 'ps5', False):
+        return packs
+    fs = game.file_set()
+    new = [p.replace('/UNIFORMS/', '/UNIFORMS25/', 1) for p in packs]
+    return [n if n in fs else p for p, n in zip(packs, new)]
+
+
 def uniforms(game, league, team):
     """[(slot code, slot name, [pack paths])] in a sensible order."""
     node = _dir(game, f'NSW/UNIFORMS/{league}/{team}')
@@ -133,6 +142,7 @@ def uniforms(game, league, team):
     out = []
     for s in slots:
         packs = [c.path for c in sorted(s.children.values(), key=lambda x: x.name) if c.name.upper().endswith('.TEX')]
+        packs = ps5_kit(game, packs)
         if packs:
             out.append((s.name, slot_name(s.name), packs))
     return out
@@ -206,7 +216,7 @@ def board_groups(game):
         if node is None or not node.is_dir:
             continue
         for p in packs_in(game, node.path):
-            if p[:-4] + '.NSW' not in fs:
+            if p[:-4] + '.NSW' not in fs and p[:-4] + '.PS5' not in fs:
                 continue
             park, kind = boards.label(p)
             row = (park + (f'  ·  {kind}' if kind else ''), p)

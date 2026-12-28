@@ -53,7 +53,7 @@ class FileView(QFrame):
         up = rel.upper()
         self.title.set(rel.rsplit('/', 1)[-1], [fmt_size(size)])
         mod = self.main.mod_file(rel)
-        self.info.setText(f'romfs/{rel}' + (f'   ·   Replaced by {mod[0].name}' if mod else ''))
+        self.info.setText((self.main.game.shown(rel) if self.main.game.ps5 else f'romfs/{rel}') + (f'   ·   Replaced by {mod[0].name}' if mod else ''))
         src = mod[1] if mod else self.main.game.original(rel)
         self.b_edit.setVisible(up.endswith(TEXT_EXT))
         try:
@@ -191,8 +191,9 @@ class GameFilesPage(QWidget):
         self.right.addWidget(self.fileview)
         self.hello = panel()
         hl = QVBoxLayout(self.hello)
-        hi = label('Pick a file on the left. Texture packs end in .TEX: stadiums are in NSW/STADIUMS, uniforms in '
-                   'NSW/UNIFORMS, the scorebug in NSW/UI/GAME.', 'Soft', wrap=True)
+        top = 'PS5' if main.game.ps5 else 'NSW'
+        hi = label(f'Pick a file on the left. Texture packs end in .TEX: stadiums are in {top}/STADIUMS, uniforms in '
+                   f'{top}/UNIFORMS, the scorebug in {top}/UI/GAME.', 'Soft', wrap=True)
         hi.setAlignment(Qt.AlignCenter)
         hl.addWidget(hi)
         self.right.addWidget(self.hello)
@@ -212,7 +213,8 @@ class GameFilesPage(QWidget):
         self.count_label.setText(f'{len(self.main.game.files):,} files')
 
     def _item(self, node):
-        it = QTreeWidgetItem([node.name + ('' if node.is_dir else f'   {fmt_size(node.size)}')])
+        name = 'PS5' if self.main.game.ps5 and node.path == 'NSW' else node.name
+        it = QTreeWidgetItem([name + ('' if node.is_dir else f'   {fmt_size(node.size)}')])
         it.setData(0, Qt.UserRole, node)
         if node.is_dir:
             it.setChildIndicatorPolicy(QTreeWidgetItem.ShowIndicator)
@@ -234,12 +236,12 @@ class GameFilesPage(QWidget):
             self._fill(self.tree.invisibleRootItem(), self.main.game.tree)
             self.count_label.setText(f'{len(self.main.game.files):,} files')
             return
-        hits = [f for f in self.main.game.files if q in f.upper()][:3000]
+        hits = [f for f in self.main.game.files if q in self.main.game.shown(f).upper()][:3000]
         from ..game import Node
         for f in hits:
             n = Node(f, f)
             n.size = self._size(f)
-            it = QTreeWidgetItem([f])
+            it = QTreeWidgetItem([self.main.game.shown(f)])
             it.setData(0, Qt.UserRole, n)
             self.tree.addTopLevelItem(it)
         self.count_label.setText(f'{len(hits):,} match{"es" if len(hits) != 1 else ""}' +

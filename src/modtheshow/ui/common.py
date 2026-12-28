@@ -322,7 +322,7 @@ class Inspector(QFrame):
         fmt = FORMATS.get(e['fmt'], ('?',))[0].upper()
         mod = self.main.mod_png(rel, e['name'])
         rows = [('Size', f"{e['w']} × {e['h']}"), ('Format', f"{fmt}, {e['mips']} mip level{'s' if e['mips'] != 1 else ''}"),
-                ('Pack', rel), ('Status', f'Modded in {mod[0].name}' if mod else 'Original')]
+                ('Pack', self.main.game.shown(rel)), ('Status', f'Modded in {mod[0].name}' if mod else 'Original')]
         self._set_facts(rows)
         self._enable(True)
         importable = tex.simple(e)
@@ -455,23 +455,26 @@ class Inspector(QFrame):
         from PIL import Image
         img = Image.open(path).convert('RGBA')
         hq = tex.can_grow(e, img.size)
+        # the chest lettering of a PS5 jersey is a picture with real transparency, not a mask
+        keeps_mask = masked(rel) and not e['name'].lower().startswith('chestdecal')
         if img.size != (e['w'], e['h']) and not hq:
             r = QMessageBox.question(self, 'Different Size',
                                      f"Your image is {img.width}×{img.height}; the game uses {e['w']}×{e['h']}.\n\n"
-                                     f"Resize it to fit? (An image exactly 2, 4 or 8 times that size is kept as a "
-                                     f"higher-resolution texture instead.)")
+                                     'Resize it to fit?' + ('' if self.main.game.ps5 else
+                                                            ' (An image exactly 2, 4 or 8 times that size is kept as '
+                                                            'a higher-resolution texture instead.)'))
             if r != QMessageBox.Yes:
                 return
-            if masked(rel):
+            if keeps_mask:
                 from ..texlib import resize
                 img = resize(img, (e['w'], e['h']))         # keeps the colour under the mask
             else:
                 img = img.resize((e['w'], e['h']), Image.LANCZOS)
-        if masked(rel) and img.split()[3].getextrema()[0] == 255:
+        if keeps_mask and img.split()[3].getextrema()[0] == 255:
             # an opaque PNG keeps the game's mask, so lettering and trim still behave
             mask = tex.image(e).split()[3]
             img.putalpha(mask if mask.size == img.size else mask.resize(img.size, Image.LANCZOS))
-        if masked(rel):
+        if keeps_mask:
             from ..uniformbuilder import refill
             fixed = refill(img, tex.image(e))
             if fixed is not None and QMessageBox.question(

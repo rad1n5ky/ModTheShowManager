@@ -117,12 +117,14 @@ class LauncherCard(QFrame):
         top.setSpacing(12)
         col = QVBoxLayout()
         col.setSpacing(3)
-        col.addWidget(label('MLB The Show 26', 'CardTitle'))
+        ps5 = main.game.ps5
+        col.addWidget(label(main.game.title, 'CardTitle'))
         self.sub = label('', 'Sub')
         col.addWidget(self.sub)
         top.addLayout(col, 1)
         self.b_cfg = button('Game Display', on_click=self.settings)
-        self.b_play = button('Play', True, main.launch)
+        self.b_play = button('Open FastballX' if ps5 else 'Play', True, main.launch)
+        self.b_cfg.setVisible(not ps5)
         for b in (self.b_cfg, self.b_play):
             b.setMinimumWidth(170)
             top.addWidget(b, 0, Qt.AlignVCenter)
@@ -130,7 +132,7 @@ class LauncherCard(QFrame):
         grid = QGridLayout()
         grid.setSpacing(12)
         self.t_files, self.t_code, self.t_display, self.t_time = (Tile('GAME FILES'), Tile('GAME CODE'),
-                                                                    Tile('DISPLAY'), Tile('PLAY TIME'))
+                                                                    Tile('DISPLAY'), Tile('GOOD TO KNOW' if ps5 else 'PLAY TIME'))
         for i, t in enumerate((self.t_files, self.t_code, self.t_display, self.t_time)):
             grid.addWidget(t, 0, i)
             grid.setColumnStretch(i, 1)
@@ -143,12 +145,23 @@ class LauncherCard(QFrame):
 
     def refresh(self):
         g, lib = self.main.game, self.main.lib
+        if g.ps5:
+            self._refresh_files(g, lib)
+            self.sub.setText(f'FastballX · {g.root}')
+            self.t_code.set('Untouched', 'Code mods are for the Switch version.')
+            self.t_display.set('In FastballX', 'Its Play page has the picture settings.')
+            self.t_time.set('Restore first', 'before FastballX repairs the game or updates it.')
+            return
         info = exefile.install_info(g.root)
         bits = [f'Recomp {info["release"].split("+")[0]}' if info['release'] else 'Recomp install']
         if _when(info['built']):
             bits.append(f'built {_when(info["built"])}')
         bits.append(g.root)
         self.sub.setText(' · '.join(bits))
+        self._refresh_files(g, lib)
+        self._refresh_rest(g, info)
+
+    def _refresh_files(self, g, lib):
         on = [m for m in lib.list() if m.enabled] if lib else []
         pending = lib.pending_count() if lib else 0
         applied = os.path.exists(os.path.join(g.backup, 'applied.json'))
@@ -158,6 +171,8 @@ class LauncherCard(QFrame):
             self.t_files.set(f'{len(on)} mod{"s" if len(on) != 1 else ""} in the game', 'Originals are safe in mod-backup.')
         else:
             self.t_files.set('Stock', 'No mods are in the game right now.')
+
+    def _refresh_rest(self, g, info):
         plug = self.main.pages.get('Code Mods')
         names = plug.active_names() if plug else []
         if names:

@@ -1,4 +1,5 @@
-"""TX12NSW texture packs from MLB The Show 26 (Switch): read, export to PNG, replace from PNG.
+"""Texture packs from MLB The Show 26: read, export to PNG, replace from PNG. This is the Switch game's TX12NSW; the PS5
+game's TX12PS5 has the same table and its own picture layout (ps5tex.py).
 
 File layout (little endian):
   0x00  char[8] "TX12NSW\\0"   0x08 u32 version (12)
@@ -15,17 +16,19 @@ Each chunk: LZ4 block, Tegra X1 block-linear swizzle, one level after another.
 """
 import hashlib
 import math
+import os
 import struct
 
 import lz4.block  # noqa: E402
 
-from . import texlayout
+from . import ps5tex, texlayout
 
 try:
     import numpy as np
 except ImportError:      # the plain-Python path below still works, just slower
     np = None
 
+PACKS = (b'TX12NSW', b'TX12PS5')
 ENTRY = 0x140
 MAX_SIDE = 8192     # largest side a higher-resolution replacement may have
 STRIP = 8   # block rows per decode/encode call: keeps native buffers small (big ones crash on Windows)
@@ -49,24 +52,35 @@ def _div(a, b):
 
 class Tex:
     def __init__(self, path, readonly=False):
-        """readonly maps the file instead of loading it, for looking at a few textures in a big pack. Call close()."""
+        """readonly maps the file instead of loading it, for looking at a few textures in a big pack. Call close(). A PS5
+        pack is not mapped then (its pictures are stored unpacked, so packs are big, and a mapped file can't be
+        replaced on Windows): the table is read here and each picture when it is asked for."""
         self.path = path
         self._f = None
         self._new = {}                                         # layouts to add: {record after its hash: hash}
-        if readonly:
+        self._size = os.path.getsize(path)
+        with open(path, 'rb') as f:
+            head = f.read(0x20)
+            self._lazy = readonly and head[:7] == b'TX12PS5'
+            if self._lazy:
+                self.d = head + f.read(min(struct.unpack_from('<I', head, 0x14)[0], 65536) * ENTRY)
+        if self._lazy:
+            pass
+        elif readonly:
             import mmap
             self._f = open(path, 'rb')
             self.d = mmap.mmap(self._f.fileno(), 0, access=mmap.ACCESS_READ)
         else:
             self.d = bytearray(open(path, 'rb').read())
-        if self.d[:7] != b'TX12NSW':
-            raise ValueError(f'{path}: not a TX12NSW texture pack')
+        if self.d[:7] not in PACKS:
+            raise ValueError(f'{path}: not a texture pack of the game')
+        self.ps5 = self.d[:7] == b'TX12PS5'
         self.entries = []
-        o, first = 0x20, len(self.d)
+        o, first = 0x20, self._size
         count = struct.unpack_from('<I', self.d, 0x14)[0]      # what follows the last entry is not one
         while o + ENTRY <= first and len(self.entries) < count:
             e = self._entry(o)
-            if not e['name'] or e['offset'] < o + ENTRY or e['offset'] >= len(self.d):
+            if not e['name'] or e['offset'] < o + ENTRY or e['offset'] >= self._size:
                 break
             first = min(first, e['offset'])
             self.entries.append(e)
@@ -85,14 +99,29 @@ class Tex:
         for i in range(4):
             u, p, r, x, fl = struct.unpack_from('<5I', d, o + 0xD0 + i * 0x14)
             if u:
-                recs.append(dict(slot=i, usize=u, psize=p, rel=r, start=(fl >> 8) & 0xFF, count=(fl >> 16) & 0xFF))
+                recs.append(dict(slot=i, usize=u, psize=p, rel=r, start=(fl >> 8) & 0xFF, count=(fl >> 16) & 0xFF,
+                                 method=fl & 0xFF))
         e = dict(pos=o, name=name, w=w, h=h, mips=mips, fmt=fmt, usize=usize, psize=psize, flags=flags, offset=off,
                  recs=recs, preview=(pw, ph) if pw and ph else None)
+        if self.ps5:
+            _, e['bpb'], e['bs'], _ = FORMATS.get(fmt, (None, 0, 1, False))
+            e['plan'] = ps5tex.plan(e, e['bpb'], e['bs'])
+            if e['plan'] and max(p[3] + p[4] for p in e['plan']) + off > self._size:
+                e['plan'] = None
+            e['levels'] = e['plan'] and [p[4] for p in sorted((p for p in e['plan'] if p[0] is not None))]
+            return e
         e['levels'] = levels(e)
         if e['levels'] is not None:
             for c in recs:
                 c['plan'] = chunk_plan(e, c)
         return e
+
+    def _part(self, at, size):
+        if not self._lazy:
+            return bytes(self.d[at:at + size])
+        with open(self.path, 'rb') as f:
+            f.seek(at)
+            return f.read(size)
 
     def find(self, name):
         return [e for e in self.entries if e['name'].lower() == name.lower()]
@@ -114,7 +143,7 @@ class Tex:
 
     def simple(self, e):
         """Entries this tool can rebuild: known format and every chunk understood."""
-        return self.readable(e) and FORMATS[e['fmt']][3] and all(c.get('plan') for c in e['recs'])
+        return self.readable(e) and FORMATS[e['fmt']][3] and (self.ps5 or all(c.get('plan') for c in e['recs']))
 
     def raw(self, e):
         if self.d[e['pos'] + 0xE0] == STORED:                  # other tools store small chunks as they are
@@ -128,7 +157,7 @@ class Tex:
             raise ValueError(f"format {e['fmt']:#x} / layout not supported yet")
         codec, bpb, bs, _ = FORMATS[e['fmt']]
         wb, hb = _div(e['w'], bs), _div(e['h'], bs)
-        lin = deswizzle(self.raw(e)[:e['levels'][0]], wb, hb, bpb)
+        lin = ps5tex.level(self._part, e, 0) if self.ps5 else deswizzle(self.raw(e)[:e['levels'][0]], wb, hb, bpb)
         if codec == 'rgba':
             return Image.frombytes('RGBA', (wb, hb), lin).crop((0, 0, e['w'], e['h']))
         import texture2ddecoder
@@ -151,6 +180,8 @@ class Tex:
     def can_grow(self, e, size):
         """True when size is the entry's size doubled one or more times (2x, 4x, 8x) and within the limit."""
         w, h = size
+        if self.ps5:
+            return False                        # PS5 textures keep their size; replace() resizes the picture
         if not self.simple(e) or w <= e['w'] or w % e['w'] or h % e['h'] or w // e['w'] != h // e['h']:
             return False
         k = w // e['w']
@@ -260,6 +291,9 @@ class Tex:
         from PIL import Image
         if not self.simple(e):
             raise ValueError(f"{e['name']}: format {e['fmt']:#x} cannot be imported yet")
+        if self.ps5:
+            self._replace_ps5(e, img)
+            return
         if img.size != (e['w'], e['h']):
             if not self.can_grow(e, img.size):
                 raise ValueError(f"{e['name']}: PNG is {img.size[0]}x{img.size[1]}, the game expects "
@@ -295,7 +329,24 @@ class Tex:
         if e.get('grown'):
             self._describe(e, plain)
 
+    def _replace_ps5(self, e, img):
+        """Every level in its place: the pack keeps its size. A picture made for the Switch game (or any with the same
+        sides) is resized to what the PS5 game uses."""
+        w, h = e['w'], e['h']
+        if img.size[0] * h != img.size[1] * w:
+            raise ValueError(f"{e['name']}: PNG is {img.size[0]}x{img.size[1]}, the PS5 game expects {w}x{h} "
+                             '(or the same shape)')
+        img = img.convert('RGBA')
+        if img.size != (w, h):
+            img = resize(img, (w, h))
+        ps5tex.write(self.d, e, lambda mw, mh: linear_level(img if (mw, mh) == (w, h) else resize(img, (mw, mh)),
+                                                            e['fmt']))
+
     def save(self, path):
+        if self.ps5:
+            with open(path, 'wb') as f:
+                f.write(self.d)
+            return
         self._add_layouts()
         # The header's data size counts from where the pack's data starts (after the table and the layout block),
         # not from the lowest texture still in use: replaced data stays where it was, ahead of the new.
@@ -355,13 +406,24 @@ def resize(img, size):
 def encode_level(img, fmt, top_height=None):
     """One level, encoded and swizzled. top_height: the height in pixels of the texture's mip 0 when this is a
     smaller level."""
+    _, bpb, bs, _ = FORMATS[fmt]
+    return swizzle(linear_level(img, fmt), _div(img.size[0], bs), _div(img.size[1], bs), bpb,
+                   top_height and _div(top_height, bs))
+
+
+def linear_level(img, fmt):
+    """One level, encoded, its blocks in rows."""
     from PIL import Image
     codec, bpb, bs, _ = FORMATS[fmt]
     w, h = img.size
     wb, hb = _div(w, bs), _div(h, bs)
     if (wb * bs, hb * bs) != (w, h):
-        pad = Image.new('RGBA', (wb * bs, hb * bs), (0, 0, 0, 0))
-        pad.paste(img, (0, 0))
+        # the edge pixels fill the last blocks: black there would bleed into the smallest levels
+        pad = Image.new('RGBA', (wb * bs, hb * bs))
+        for x, y in ((0, 0), (w, 0), (0, h), (w, h)):
+            part = img.crop((w - 1 if x else 0, h - 1 if y else 0, w, h))
+            pad.paste(part.resize((wb * bs - w if x else w, hb * bs - h if y else h), Image.NEAREST)
+                      if x < wb * bs and y < hb * bs and (x or y) else part, (x, y))
         img = pad
     if codec == 'bc4':                          # greyscale into the red channel
         g = img.convert('L')
@@ -376,7 +438,7 @@ def encode_level(img, fmt, top_height=None):
             n = min(STRIP, hb - y)
             parts.append(enc(img.crop((0, y * 4, wb * 4, (y + n) * 4)).tobytes('raw', 'RGBA'), wb * 4, n * 4))
         lin = b''.join(parts)
-    return swizzle(lin, wb, hb, bpb, top_height and _div(top_height, bs))
+    return lin
 
 
 # ---- Tegra X1 block linear: GOB = 64 bytes x 8 rows (512 bytes)
@@ -500,7 +562,7 @@ def names(path):
     """Texture names in a pack, reading only its entry table."""
     out = []
     with open(path, 'rb') as f:
-        if f.read(0x20)[:7] != b'TX12NSW':
+        if f.read(0x20)[:7] not in PACKS:
             return out
         first, o = None, 0x20
         while first is None or o + ENTRY <= first:

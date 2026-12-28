@@ -1,15 +1,32 @@
 """The game install: where it is, its file index, and whether it is running."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 
-CANDIDATES = [r'C:\Games\MLB The Show 26', r'D:\Games\MLB The Show 26', os.path.expanduser(r'~\Games\MLB The Show 26')]
+CANDIDATES = [r'C:\Games\MLB The Show 26', r'D:\Games\MLB The Show 26', os.path.expanduser(r'~\Games\MLB The Show 26'),
+              r'C:\Games\FastballX', r'D:\Games\FastballX', os.path.expanduser(r'~\Desktop\FastballX')]
 
 
 def is_game_folder(path):
-    return bool(path) and os.path.isfile(os.path.join(path, 'mlb.exe')) and \
-        os.path.isdir(os.path.join(path, 'game', 'romfs'))
+    """An install of either version: the Switch one (mlb.exe) or the PS5 one (FastballX)."""
+    from .ps5 import is_ps5_folder
+    return bool(path) and (is_ps5_folder(path) or (os.path.isfile(os.path.join(path, 'mlb.exe')) and
+                                                   os.path.isdir(os.path.join(path, 'game', 'romfs'))))
+
+
+def pick_folder(path):
+    """The install a picked folder belongs to (it may be FastballX's own game folder), or None."""
+    for c in (path, os.path.dirname(path or '')):
+        if is_game_folder(c):
+            return c
+    return None
+
+
+def open_install(path):
+    from .ps5 import PS5Game, is_ps5_folder
+    return PS5Game(path) if is_ps5_folder(path) else Game(path)
 
 
 def detect():
@@ -62,6 +79,10 @@ class Node:
 
 
 class Game:
+    ps5 = False
+    title = 'MLB The Show 26'
+    process = 'mlb.exe'
+
     def __init__(self, root):
         self.root = root
         self.romfs = os.path.join(root, 'game', 'romfs')
@@ -82,7 +103,6 @@ class Game:
 
     def index(self):
         """Folder tree of the RomFS, from romfs_list.tsv (fast) or a disk walk."""
-        root = Node('romfs')
         entries = []
         if os.path.exists(self.tsv):
             with open(self.tsv, encoding='utf-8', errors='replace') as f:
@@ -95,6 +115,10 @@ class Game:
                 for fn in fs:
                     full = os.path.join(dp, fn)
                     entries.append((os.path.relpath(full, self.romfs).replace('\\', '/'), os.path.getsize(full)))
+        return self._build(entries)
+
+    def _build(self, entries):
+        root = Node('romfs')
         root.children = {}
         for rel, size in entries:
             parts = rel.split('/')
@@ -113,6 +137,58 @@ class Game:
         self._set = None
         return root
 
+    def shown(self, rel):
+        """A file's name as it is on disk, for the screen."""
+        return self.disk_rel(rel)
+
+    def disk_rel(self, rel):
+        return rel
+
+    # ---- changing files (the PS5 version does these its own way, see ps5.py)
+    def back_up(self, rel):
+        b = os.path.join(self.backup, *rel.split('/'))
+        if not os.path.exists(b):
+            os.makedirs(os.path.dirname(b), exist_ok=True)
+            shutil.copy2(self.path(rel), b)
+
+    def put(self, src, rel):
+        dst = self.path(rel)
+        if os.path.exists(dst):
+            os.chmod(dst, 0o666)
+        shutil.copy2(src, dst)
+        os.chmod(dst, 0o666)
+
+    def put_back(self, rel):
+        self.put(os.path.join(self.backup, *rel.split('/')), rel)
+
+    def close_links(self):
+        return []
+
+    def fits(self, rel, src):
+        """Why a mod's whole file can't go into this version of the game, or ''."""
+        try:
+            with open(src, 'rb') as f:
+                if f.read(7) == b'TX12PS5':
+                    return 'is a PS5 texture pack. This is the Switch game'
+        except OSError:
+            pass
+        return ''
+
+    def fix_sizes(self, rels):
+        if not rels or not os.path.exists(self.tsv):
+            return
+        want = {'/' + r.strip('/').upper(): os.path.getsize(self.path(r)) for r in rels if os.path.exists(self.path(r))}
+        with open(self.tsv, encoding='utf-8', newline='') as f:
+            lines = f.read().split('\n')
+        for i, line in enumerate(lines):
+            p = line.split('\t')
+            key = p[-1].rstrip('\r').upper()
+            if len(p) == 3 and key in want:
+                p[0] = str(want[key])
+                lines[i] = '\t'.join(p)
+        with open(self.tsv, 'w', encoding='utf-8', newline='') as f:
+            f.write('\n'.join(lines))
+
     def file_set(self):
         if getattr(self, '_set', None) is None:
             self._set = set(self.files)
@@ -122,11 +198,11 @@ class Game:
         if os.name != 'nt':
             return False
         try:
-            out = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq mlb.exe', '/NH'], capture_output=True, text=True,
+            out = subprocess.run(['tasklist', '/FI', f'IMAGENAME eq {self.process}', '/NH'], capture_output=True, text=True,
                                  timeout=15, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout
         except Exception:
             return False
-        return 'mlb.exe' in out.lower()
+        return self.process in out.lower()
 
     def launch(self, env=None):
         full = dict(os.environ, **env) if env else None

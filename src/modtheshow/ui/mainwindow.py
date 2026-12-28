@@ -22,6 +22,10 @@ from .plugins import PluginsPage
 from .settingspage import SettingsPage
 from .pages import BatsPage, MenusPage, ScoreboardsPage, StadiumsPage, UniformsPage
 
+SWITCH_ONLY = {'3D Models': 'PS5 models are stored another way, which the manager can\'t read yet.',
+               'Sounds': 'PS5 sounds are stored another way, which the manager can\'t read yet.',
+               'Code Mods': 'Code mods patch the Switch game\'s program. The PS5 game is a different program.'}
+
 NAV = [('START', [('Home', HomePage), ('Mods', ModsPage), ('Discover', DiscoverPage)]),
        ('CREATE', [('Uniforms', UniformsPage), ('Bats', BatsPage), ('Stadiums', StadiumsPage),
                    ('Scoreboards', ScoreboardsPage), ('Menus & Loading Screens', MenusPage), ('3D Models', ModelsPage),
@@ -50,10 +54,10 @@ class Setup(QWidget):
         steps.setSpacing(12)
         from .home import Step
         for num, title, text in (
-                ('1', 'Install the game', 'Run MLBTS-Setup.exe from the mlbts-native project. It builds the PC port '
-                                          'from your own copy of the game.'),
-                ('2', 'Point to it', 'Pick the folder the setup installed to. It is the one with mlb.exe and a game '
-                                     'folder in it.'),
+                ('1', 'Install the game', 'Use Fastball for the Switch version or FastballX for the PS5 version. Both build '
+                                          'the PC port from your own copy of the game.'),
+                ('2', 'Point to it', 'Pick the folder with mlb.exe in it, or the FastballX folder for the PS5 '
+                                     'version.'),
                 ('3', 'Start modding', 'Your mods go in a mods folder there. The manager backs up every file before '
                                        'a mod touches it.')):
             st = Step(num, title, text)
@@ -70,9 +74,11 @@ class Setup(QWidget):
         path = QFileDialog.getExistingDirectory(self, 'MLB The Show 26 Folder', r'C:\Games')
         if not path:
             return
-        if not gamemod.is_game_folder(path):
+        path, picked = gamemod.pick_folder(path), path
+        if not path:
             QMessageBox.warning(self, 'Not the Game Folder',
-                                'That folder has no mlb.exe and game\\romfs. Pick the folder MLBTS-Setup installed to.')
+                                f'{picked} is not an installed game. Pick the folder with mlb.exe (Switch version) or '
+                                'the FastballX folder (PS5 version), after installing the game with it.')
             return
         self.main.open_game(path)
 
@@ -147,7 +153,7 @@ class MainWindow(QMainWindow):
                 w.deleteLater()
         self.settings['game'] = path
         self.save_settings()
-        self.game = gamemod.Game(path)
+        self.game = gamemod.open_install(path)
         self.game.index()
         self.lib = Library(self.game)
         self._tidy_note = self._tidy_once()
@@ -207,10 +213,11 @@ class MainWindow(QMainWindow):
                 b.setObjectName('Nav')
                 b.setCheckable(True)
                 b.setCursor(Qt.PointingHandCursor)
-                if cls is None:
+                blocked = self.game.ps5 and SWITCH_ONLY.get(name)
+                if cls is None or blocked:
                     b.setEnabled(False)
-                    b.setToolTip('Coming once the game\'s formats are cracked')
-                    soon = QLabel('Soon', b)
+                    b.setToolTip(blocked or 'Coming once the game\'s formats are cracked')
+                    soon = QLabel('Switch' if blocked else 'Soon', b)
                     soon.setStyleSheet(f'color: {theme.MUTED}; font-size: 11px; background: transparent;')
                     bl = QHBoxLayout(b)
                     bl.setContentsMargins(0, 0, 10, 0)
@@ -241,7 +248,7 @@ class MainWindow(QMainWindow):
         bl = QHBoxLayout(bug)
         bl.setContentsMargins(0, 0, 4, 0)
         bl.setSpacing(0)
-        bl.addWidget(label('MLB THE SHOW 26', 'StripTitle'))
+        bl.addWidget(label('MLB THE SHOW 26' + (' · PS5' if self.game.ps5 else ''), 'StripTitle'))
         self.cells = {}
         for key in ('MODS', 'ON', 'NOT APPLIED'):
             cell = QFrame()
@@ -276,6 +283,9 @@ class MainWindow(QMainWindow):
 
     # ---- navigation
     def go(self, name):
+        if self.game.ps5 and name in SWITCH_ONLY:
+            self.toast('Not on the PS5 version. ' + SWITCH_ONLY[name])
+            return
         page = self.pages[name]
         changed = self.stack.currentWidget() is not page
         self.stack.setCurrentWidget(page)
@@ -294,11 +304,12 @@ class MainWindow(QMainWindow):
 
     def change_game(self):
         path = QFileDialog.getExistingDirectory(self, 'MLB The Show 26 Folder', self.game.root if self.game else '')
-        if path and gamemod.is_game_folder(path):
+        found = gamemod.pick_folder(path) if path else None
+        if found:
             self.cache_clear()
-            self.open_game(path)
+            self.open_game(found)
         elif path:
-            QMessageBox.warning(self, 'Not the Game Folder', 'That folder has no mlb.exe and game\\romfs.')
+            QMessageBox.warning(self, 'Not the Game Folder', 'Pick the folder with mlb.exe (Switch version) or the FastballX folder (PS5 version).')
 
     # ---- shared services for the pages
     def save_settings(self):
@@ -327,7 +338,7 @@ class MainWindow(QMainWindow):
             self._tex.move_to_end(key)
             return self._tex[key]
         try:
-            t = Tex(path)
+            t = Tex(path, readonly=self.game.ps5)
         except Exception:
             return None if path == self.game.original(rel) else self.tex(rel, stock=True)
         self._tex[key] = t
@@ -544,8 +555,8 @@ class MainWindow(QMainWindow):
                 self.go('Mods')
                 return
         try:
-            self.game.launch(self.pages['Code Mods'].launch_env())
-            self.toast('Launching MLB The Show 26...')
+            self.game.launch(None if self.game.ps5 else self.pages['Code Mods'].launch_env())
+            self.toast('Opening FastballX. Press Play there.' if self.game.ps5 else 'Launching MLB The Show 26...')
         except Exception as x:
             QMessageBox.warning(self, 'Could Not Launch', str(x))
 

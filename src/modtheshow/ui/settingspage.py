@@ -58,16 +58,18 @@ class SettingsPage(QWidget):
         grid.addWidget(look, 0, 0)
 
         game = self._card('Game')
-        game.lay.addWidget(label('MLB The Show 26', 'Sub'))
+        game.lay.addWidget(label(main.game.title, 'Sub'))
         game.lay.addWidget(label(main.game.root, wrap=True))
-        game.lay.addWidget(label('Recomp tools (for code mods)', 'Sub'))
         self.recomp = label('', wrap=True)
-        game.lay.addWidget(self.recomp)
+        if not main.game.ps5:
+            game.lay.addWidget(label('Recomp tools (for code mods)', 'Sub'))
+            game.lay.addWidget(self.recomp)
         game.lay.addStretch(1)
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addWidget(button('Change Game Folder', on_click=main.change_game), 1)
-        row.addWidget(button('Find Recomp Folder', on_click=self._recomp), 1)
+        if not main.game.ps5:
+            row.addWidget(button('Find Recomp Folder', on_click=self._recomp), 1)
         game.lay.addLayout(row)
         grid.addWidget(game, 0, 1)
 

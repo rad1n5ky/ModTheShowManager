@@ -76,13 +76,6 @@ def stack_files(original, sources):
     return out.tobytes()
 
 
-def _put(src, dst):
-    if os.path.exists(dst):
-        os.chmod(dst, 0o666)
-    shutil.copy2(src, dst)
-    os.chmod(dst, 0o666)
-
-
 class Mod:
     def __init__(self, folder, path):
         self.folder, self.path = folder, path
@@ -93,6 +86,11 @@ class Mod:
         except (OSError, ValueError):
             pass
         self.enabled = True
+        self.ps5 = False         # in a PS5 install: files may be under PS5/ as on disk
+
+    def _rel(self, path, root):
+        rel = norm(os.path.relpath(path, root))
+        return 'NSW/' + rel[4:] if self.ps5 and rel.startswith('PS5/') else rel
 
     @property
     def name(self):
@@ -109,7 +107,7 @@ class Mod:
         for dp, _, fs in os.walk(root):
             pngs = [f for f in fs if f.lower().endswith('.png')]
             if pngs:
-                rel = norm(os.path.relpath(dp, root))
+                rel = self._rel(dp, root)
                 for f in pngs:
                     out.setdefault(rel, {})[f[:-4]] = os.path.join(dp, f)
         return out
@@ -121,7 +119,7 @@ class Mod:
         for dp, _, fs in os.walk(root):
             for f in fs:
                 src = os.path.join(dp, f)
-                out[norm(os.path.relpath(src, root))] = src
+                out[self._rel(src, root)] = src
         return out
 
     def counts(self):
@@ -202,6 +200,7 @@ class Library:
         mods = []
         for f in order:
             m = Mod(f, os.path.join(self.root, f))
+            m.ps5 = getattr(self.game, 'ps5', False)
             m.enabled = f not in st.get('disabled', []) and not f.startswith('_')
             mods.append(m)
         return mods
@@ -433,38 +432,37 @@ class Library:
         return out
 
     def _back_up(self, rel):
-        b = os.path.join(self.game.backup, *rel.split('/'))
-        if not os.path.exists(b):
-            os.makedirs(os.path.dirname(b), exist_ok=True)
-            shutil.copy2(self.game.path(rel), b)
+        self.game.back_up(rel)
 
     def _fix_sizes(self, rels):
-        tsv = self.game.tsv
-        if not rels or not os.path.exists(tsv):
-            return
-        want = {'/' + norm(r): os.path.getsize(self.game.path(r)) for r in rels if os.path.exists(self.game.path(r))}
-        with open(tsv, encoding='utf-8', newline='') as f:
-            lines = f.read().split('\n')
-        for i, line in enumerate(lines):
-            p = line.split('\t')
-            key = p[-1].rstrip('\r').upper()
-            if len(p) == 3 and key in want:
-                p[0] = str(want[key])
-                lines[i] = '\t'.join(p)
-        with open(tsv, 'w', encoding='utf-8', newline='') as f:
-            f.write('\n'.join(lines))
+        self.game.fix_sizes(rels)
 
     def restore(self, log=print):
         rels = self._backed_up()
         for rel in rels:
-            _put(os.path.join(self.game.backup, *rel.split('/')), self.game.path(rel))
+            self.game.put_back(rel)
         self._fix_sizes(rels)
+        for folder in self.game.close_links():
+            log(f'{folder} stays open: it holds a change from another tool')
         try:
             os.remove(os.path.join(self.game.backup, APPLIED))
         except OSError:
             pass
         log(f'Restored {len(rels)} original file(s)')
         return rels
+
+    def _unused_kits(self, tex, files):
+        """The PS5 game dresses its players from UNIFORMS25; UNIFORMS there is only good for caps and patches."""
+        if not getattr(self.game, 'ps5', False):
+            return []
+        fs, out = self.game.file_set(), {}
+        for rel in list(tex) + list(files):
+            if rel.startswith('NSW/UNIFORMS/') and rel.replace('/UNIFORMS/', '/UNIFORMS25/', 1) in fs:
+                m = files[rel][0] if rel in files else next(iter(tex[rel].values()))[0]
+                out.setdefault(m.name, []).append('/'.join(rel.split('/')[-3:]))
+        return [f'{name}: {", ".join(rels[:3])}{" and more" if len(rels) > 3 else ""}: the PS5 game takes jerseys and '
+                'pants from UNIFORMS25, so these won\'t show on players. They have to be redrawn for it.'
+                for name, rels in out.items()]
 
     @staticmethod
     def _settle_stitching(t, rel, names):
@@ -505,6 +503,10 @@ class Library:
             if not os.path.exists(self.game.path(rel)):
                 problems.append(f'{m.name}: {rel} is not a game file')
                 continue
+            why = self.game.fits(rel, src)
+            if why:
+                problems.append(f'{m.name}: {self.game.shown(rel)} {why}.')
+                continue
             self._back_up(rel)
             both = stack_files(self.game.original(rel), [s for _, s in stacks[rel]]) if rel in stacks else None
             if both is not None:
@@ -513,7 +515,7 @@ class Library:
                     f.write(both)
                 who = ' + '.join(x.name for x, _ in stacks[rel])
             else:
-                _put(src, self.game.path(rel))
+                self.game.put(src, rel)
                 who = m.name
             changed.append(rel)
             done += 1
@@ -524,7 +526,7 @@ class Library:
                 problems.append(f'{rel} is not a game file')
                 continue
             self._back_up(rel)
-            t = Tex(self.game.path(rel) if rel in files else self.game.original(rel))
+            t = Tex(self.game.path(rel) if rel in changed else self.game.original(rel))
             n = 0
             for name, (m, png) in sorted(names.items()):
                 hits = t.find(name.split('__')[0])
@@ -543,6 +545,7 @@ class Library:
             t.save(self.game.path(rel))
             changed.append(rel)
             log(f'{rel}  ({n} texture(s))')
+        problems += self._unused_kits(tex, files)
         # recipes last: they work on the files as the mods above left them
         from . import recipes
         on = [m for m in self.list() if m.enabled]
@@ -553,6 +556,9 @@ class Library:
             changed += done
             for rel in done:
                 log(f'{rel}  (roster recipes)')
+        if getattr(self.game, 'ps5', False) and recipes.layout_targets(on):
+            problems.append('Layout changes were skipped: the PS5 game\'s layouts aren\'t supported yet.')
+            on = []
         for rel in recipes.layout_targets(on):
             if os.path.exists(self.game.path(rel)):
                 self._back_up(rel)
