@@ -2,7 +2,7 @@
 
 A model is two files: NAME.MOD holds the description (vertex layout XML, mesh names,
 materials, per-mesh draw records, bounds) and NAME.0.MOD holds the GPU buffers
-(one VOID_VBO chunk per vertex stream and one VOID_EBO of 16-bit indices).
+(one VOID_VBO chunk per vertex stream and one VOID_EBO of indices: 16-bit, or 32-bit in a layout with many vertices).
 
 Every chunk is an 8-byte tag, a u32, a u32 size; the next chunk starts at
 offset + 0x10 + size. Buffer data starts on a 256-byte boundary, is zero padded to
@@ -190,7 +190,8 @@ class Model:
         self.vbo_data = [(o + 0x10, a) for o, a, sz in cg['VOID_VBO']]
         self.skinned = any(b.find('BLENDINDICES') for b in self.buffers) or len(self.vbo_info) != len(self.buffers) \
             or not all(b.known for b in self.buffers) or len(self.layouts) > 1
-        self.ebos = [(o + 0x10, n) for o, n, _ in cg['VOID_EBO']]     # one index buffer per vertex layout
+        self.ebos = [(o + 0x10, n) for o, n, _ in cg['VOID_EBO']]
+        self.ebo_types = ['<u4' if n and sz >= n * 4 else '<u2' for _, n, sz in cg['VOID_EBO']]     # one index buffer per vertex layout
         self.ebo_off, self.nidx = self.ebos[0]
         self.draws = []
         n = cm['INT0DRBL'][0][1]
@@ -208,7 +209,7 @@ class Model:
                                    lods=lods, layout=self._draw_layout(r, end, ns, vbases, vcount),
                                    name=self.names[i] if i < len(self.names) else f'mesh{i}'))
         self._name_groups()
-        self.editable = not self.skinned and all(d['streams'] == len(self.buffers) and d['lods'] == 1 for d in self.draws)
+        self.editable = not self.skinned and '<u4' not in self.ebo_types and all(d['streams'] == len(self.buffers) and d['lods'] == 1 for d in self.draws)
         self.materials = self._materials()
 
     def _name_groups(self):
@@ -338,8 +339,9 @@ class Model:
         return None, None
 
     def indices(self, layout=0):
-        off, n = self.ebos[layout] if layout < len(self.ebos) else self.ebos[0]
-        return np.frombuffer(self.g, '<u2', n, off)
+        k = layout if layout < len(self.ebos) else 0
+        off, n = self.ebos[k]
+        return np.frombuffer(self.g, self.ebo_types[k], n, off)
 
     def mesh(self, i):
         """positions (n,3), normals (n,3), uvs (n,2), triangles (m,3) for mesh i (vertex indices local to the mesh)."""

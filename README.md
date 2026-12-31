@@ -22,8 +22,8 @@ original files are never lost: everything a mod changes is backed up first and o
 Two PC versions of MLB The Show 26, both made from your own copy of the game:
 
 - **Switch version**, [Fastball](https://github.com/sam110411/fastball): everything in the manager.
-- **PS5 version**, [FastballX](https://github.com/sam110411/fastballx) (new, being tested): textures of every kind, whole files,
-  rosters and uniform schedules. Sounds, 3D models, scoreboard layouts and code mods are for the Switch version. Your own
+- **PS5 version**, [FastballX](https://github.com/sam110411/fastballx) (new, being tested): textures of every kind, whole files
+  (new ones too), rosters, uniform schedules and 3D models. Sounds, scoreboard layouts and code mods are for the Switch version. Your own
   copy of the PS5 game is only read, never changed. Restore the original game in Mods before FastballX repairs or updates.
 
 Mods are made for one version or the other: their files differ. It doesn't work with games on a console.

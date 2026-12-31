@@ -745,6 +745,7 @@ class TeamsPage(QWidget):
         try:
             n = self.db.write(sources, out)
             n += self._metal_bats(mod, tmpdir)
+            n += self._heads(mod, tmpdir)
         except Exception as x:
             QMessageBox.warning(self, 'Could Not Save', str(x))
             return
@@ -766,7 +767,19 @@ class TeamsPage(QWidget):
             self.main.lib.add_file(mod, rel, src)
         return len(extra)
 
+    def _heads(self, mod, folder):
+        """Head sizes from Arcade Rosters, for the scanned faces: those aren't in the roster."""
+        from .. import headsize
+        done = 0
+        for slider, numbers in getattr(self, 'heads', []):
+            for rel, src in headsize.make(self.main.current_file, self.main.game.file_set(), folder, slider, numbers):
+                self.main.lib.add_file(mod, rel, src)
+                done = 1
+        self.heads = []
+        return done
+
     def reset(self):
+        self.heads = []
         if self.db and self.db.dirty():
             r = QMessageBox.question(self, 'Throw Away Changes?', 'Drop the roster changes you haven’t saved?')
             if r != QMessageBox.Yes:
@@ -774,8 +787,9 @@ class TeamsPage(QWidget):
         mod = self.main.active_mod(kind='Rosters')
         removed = 0
         if mod:
-            for base in (R.ROSTERS, R.PLAYERS):
-                for rel in R.variants(base):
+            from ..headsize import TUNE
+            for base in (R.ROSTERS, R.PLAYERS, TUNE):
+                for rel in R.variants(base) if base != TUNE else [TUNE]:
                     p = os.path.join(mod.path, 'romfs', *rel.split('/'))
                     if os.path.exists(p):
                         os.remove(p)

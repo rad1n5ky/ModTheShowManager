@@ -322,8 +322,6 @@ class StadiumsPage(CollectionPage):
         self.view3d = StadiumView(main)
         self.view3d.on_show = self._show_texture
         self.add_modes(('Signs & Textures', '3D View'), [self.view3d])
-        if main.game.ps5:
-            self.mode_bar.hide()
 
     def mode_changed(self, i):
         self.vscroll.setVisible(i == 0 and self.key is not None and len(self.variants_for(self.key)) > 1)

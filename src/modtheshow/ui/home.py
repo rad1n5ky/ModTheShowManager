@@ -155,7 +155,7 @@ class HomePage(QWidget):
 
     def refresh(self):
         for c in self.cards:
-            c.set_ready(c.title in self.main.pages and not (self.main.game.ps5 and c.title in ('3D Models', 'Sounds')))
+            c.set_ready(c.title in self.main.pages and not (self.main.game.ps5 and c.title == 'Sounds'))
         lib = self.main.lib
         if not lib:
             return

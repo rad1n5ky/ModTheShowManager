@@ -64,7 +64,7 @@ class LeagueTools(QDialog):
         grid.setColumnMinimumWidth(0, 170)
         lay.addLayout(grid)
         lay.addWidget(label('Body shapes work the same way. They use the sizes the game already has for created '
-                            'players, so the biggest head is as big as the game draws one.', 'Sub', wrap=True))
+                            'players. Heads: scanned faces grow up to 40%, built faces only a little.', 'Sub', wrap=True))
         pre2 = QGridLayout()                 # rows of four, so every button is the same width
         pre2.setSpacing(8)
         for i, (name, vals) in enumerate(SHAPE_PRESETS):
@@ -143,17 +143,22 @@ class LeagueTools(QDialog):
             if chk.isChecked():
                 for f in fields:
                     shape[f] = sl.value()
+        from .. import headsize
+        head = shape.get('HEAD_SCALE')
         bats = self.bats.currentData()
         if not ratings and not shape and not bats:
             self.reject()
             return
-        n = 0
+        n, heads = 0, set()
         for p in db.players:
             if scope == 'mlb' and p.team >= 30:
                 continue
             if scope == 'team' and p.team != self.page.team.index:
                 continue
             fits = {f: v for f, v in shape.items() if p.app is not None and f in p.app.fields}
+            if 'HEAD_SCALE' in fits:
+                fits['HEAD_SCALE'] = headsize.stored(head, p.generic_face)
+                heads.add(p.id)
             if fits:
                 db.set_player(p, shape=fits)
             mine = {f: v for f, v in ratings.items() if p.att is not None and f in p.att.fields
@@ -169,6 +174,8 @@ class LeagueTools(QDialog):
             if mine or fits or swung:
                 n += 1
         self.count = n
+        if head is not None:            # written with the roster: scanned faces have their size in a file of its own
+            self.page.heads = getattr(self.page, 'heads', []) + [(head, None if scope == 'all' else heads)]
         if bats and self.ping.isChecked():
             self.page.ping = True
         self.accept()

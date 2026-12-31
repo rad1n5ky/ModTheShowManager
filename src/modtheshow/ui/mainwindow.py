@@ -22,8 +22,7 @@ from .plugins import PluginsPage
 from .settingspage import SettingsPage
 from .pages import BatsPage, MenusPage, ScoreboardsPage, StadiumsPage, UniformsPage
 
-SWITCH_ONLY = {'3D Models': 'PS5 models are stored another way, which the manager can\'t read yet.',
-               'Sounds': 'PS5 sounds are stored another way, which the manager can\'t read yet.',
+SWITCH_ONLY = {'Sounds': 'PS5 sounds are stored another way, which the manager can\'t read yet.',
                'Code Mods': 'Code mods patch the Switch game\'s program. The PS5 game is a different program.'}
 
 NAV = [('START', [('Home', HomePage), ('Mods', ModsPage), ('Discover', DiscoverPage)]),

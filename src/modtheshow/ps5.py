@@ -99,6 +99,7 @@ class PS5Game(Game):
         self.tsv = os.path.join(self.romfs, 'FILELIST_PS5.BIN')
         self.exe = os.path.join(root, 'FastballX.exe')
         self.links = os.path.join(root, 'game', 'modtheshow-links.json')
+        self.news = os.path.join(root, 'game', 'modtheshow-added.json')
         self.recover()
 
     # ---- names
@@ -338,6 +339,90 @@ class PS5Game(Game):
         tmp = self.tsv + '.mts-new'
         with open(tmp, 'wb') as f:
             f.write(d)
+        drop(self.tsv)
+        os.rename(tmp, self.tsv)
+
+    # ---- files the game doesn't have
+    # The PS5 game finds its files through its list, so a new file works once it has a line there (seen in the game).
+    def _added(self):
+        try:
+            with open(self.news, encoding='utf-8') as f:
+                d = json.load(f)
+            return list(d['files']), list(d['folders'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return [], []
+
+    def add(self, src, rel):
+        rel = rel.strip('/').upper()
+        parts = self.disk_rel(rel).split('/')
+        top = os.path.join(self.romfs, *parts[:2 if parts[0].upper() == 'PS5' else 1])
+        if len(parts) < 3 or not os.path.isdir(top) or not self._list():
+            return False
+        self._open(rel)
+        p = self.path(rel)
+        folders, d = [], os.path.dirname(p)
+        while not os.path.isdir(d):
+            folders.append(os.path.relpath(d, self.romfs).replace(os.sep, '/'))
+            d = os.path.dirname(d)
+        self._guard(d)
+        files, known = self._added()
+        write_json(self.news, {'files': sorted({*files, rel}), 'folders': known + folders})
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        self.put(src, rel)
+        self._line(rel, os.path.getsize(p))
+        return True
+
+    def remove_added(self):
+        files, folders = self._added()
+        for rel in files:
+            if not self._linked(rel):
+                p = self.path(rel)
+                if os.path.lexists(p):
+                    drop(self._change(p))
+            self._line(rel, None)
+        for d in sorted(folders, key=lambda d: -d.count('/')):
+            p = os.path.join(self.romfs, *d.split('/'))
+            if os.path.isdir(p) and not is_link(p) and not self._linked(self._inside(d)) and not os.listdir(p):
+                os.rmdir(p)
+        if os.path.exists(self.news):
+            os.remove(self.news)
+        return files
+
+    def _line(self, rel, size):
+        """Add a file's line to the game's list, or take it out (size None). Every other line stays as it is."""
+        if is_link(self.tsv):
+            raise PermissionError('The game\'s file list is a link to your own copy, so it was not changed.')
+        with open(self.tsv, 'rb') as f:
+            d = f.read()
+        head = re.match(rb'(\d+)\0([^\0]*)\0', d)
+        if not head:
+            raise ValueError('The game\'s file list isn\'t laid out as expected.')
+        rows = re.findall(rb'[^\0]*\0\d+\0\r?\n?', d[head.end():])
+        if head.end() + sum(map(len, rows)) != len(d) or not rows:
+            raise ValueError('The game\'s file list isn\'t laid out as expected.')
+        # a row may open with the line end of the one before it
+        first, n = rows[0].split(b'\0')[0].lstrip(b'\r\n'), len(rows)
+        name = self.disk_rel(rel).encode()
+        if first[:1] == b'/':
+            name = b'/' + name
+        have = [r.split(b'\0')[0].lstrip(b'\r\n').upper() for r in rows]
+        if size is None:
+            rows = [r for r, h in zip(rows, have) if h != name.upper()]
+        elif name.upper() not in have:
+            at = next((i for i, h in enumerate(have) if h > name.upper()), len(rows))
+            rows.insert(at, name + b'\0' + str(size).encode() + b'\0' + rows[0].split(b'\0', 2)[2])
+        if len(rows) == n:
+            return
+        longest = head.group(2)
+        if size is not None and longest.isdigit():
+            longest = str(max(int(longest), len(name))).encode()
+        elif size is not None and len(name) > len(longest):
+            longest = name
+        elif size is None and longest.upper() == name.upper():
+            longest = max((r.split(b'\0')[0].lstrip(b'\r\n') for r in rows), key=len)
+        tmp = self.tsv + '.mts-new'
+        with open(tmp, 'wb') as f:
+            f.write(str(int(head.group(1)) + len(rows) - n).encode() + b'\0' + longest + b'\0' + b''.join(rows))
         drop(self.tsv)
         os.rename(tmp, self.tsv)
 

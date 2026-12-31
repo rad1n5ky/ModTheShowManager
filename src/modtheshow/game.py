@@ -164,6 +164,13 @@ class Game:
     def close_links(self):
         return []
 
+    def add(self, src, rel):
+        """Put a file the game doesn't have into it. False where that can't work: the Switch game never loads one."""
+        return False
+
+    def remove_added(self):
+        return []
+
     def fits(self, rel, src):
         """Why a mod's whole file can't go into this version of the game, or ''."""
         try:

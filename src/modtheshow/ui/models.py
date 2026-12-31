@@ -16,8 +16,8 @@ from .workers import Job, start
 from . import theme
 from .common import SectionTitle, button, header, label, panel
 
-CATEGORIES = [('All Switch Models', 'NSW/'), ('Bats & Game Objects', 'NSW/OBJECTS/'), ('Stadium Props', 'NSW/STADIUMS/'),
-              ('Players, Uniforms & Gear', 'NSW/CHARACTERS/'), ('Other Platforms (not loaded by the Switch game)', '*')]
+CATEGORIES = [('All Models', 'NSW/'), ('Bats & Game Objects', 'NSW/OBJECTS/'), ('Stadium Props', 'NSW/STADIUMS/'),
+              ('Players, Uniforms & Gear', 'NSW/CHARACTERS/'), ('Other Platforms (not loaded by the game)', '*')]
 MESH_COLORS = ['#d9b98a', '#9fb4d9', '#c9c2b0', '#b8d0a2', '#d9a3a3', '#a9a3d9', '#d0c38a', '#8ec9c4']
 MAX_LIST = 2500
 
@@ -368,7 +368,7 @@ class ModelsPage(QWidget):
         self.rel = rel
         d, g, modded = self._paths(rel)
         name = rel.rsplit('/', 1)[-1][:-4]
-        self.path.setText(f'romfs/{rel}' + ('   ·   from your mod' if modded else ''))
+        self.path.setText((self.main.game.shown(rel) if self.main.game.ps5 else f'romfs/{rel}') + ('   ·   from your mod' if modded else ''))
         self.meshes.blockSignals(True)
         self.meshes.clear()
         self.meshes.blockSignals(False)

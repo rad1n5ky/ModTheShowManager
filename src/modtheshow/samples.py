@@ -1086,16 +1086,21 @@ def aluminum_bats(game, lib, current_file):
 
 
 def big_heads(game, lib, current_file):
+    from . import headsize
+
     def change(db):
         n = 0
         for p in db.players:
             if p.app is not None and 'HEAD_SCALE' in p.app.fields:
-                db.set_player(p, shape={'HEAD_SCALE': 255})
+                db.set_player(p, shape={'HEAD_SCALE': headsize.stored(255, p.generic_face)})
                 n += 1
-        return f'{n} players given the biggest head the game draws.'
-    return _roster_mod(game, lib, current_file, 'Sample: Big Heads',
+        return f'{n} players given a bigger head. Built faces only grow a little: the game limits those.'
+    mod, note = _roster_mod(game, lib, current_file, 'Sample: Big Heads',
                        'Every player gets the biggest head size the game has. More shapes are in Teams & Rosters, '
                        'Tools, Arcade Rosters.', change)
+    for rel, src in headsize.make(game.original, game.file_set(), tempfile.mkdtemp(prefix='mts_'), 255):
+        lib.add_file(mod, rel, src)
+    return mod, note
 
 
 SAMPLES = [

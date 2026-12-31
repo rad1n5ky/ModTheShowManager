@@ -280,6 +280,36 @@ def test_other_tools_and_interruptions():
         assert _tree(mine) == own
 
 
+
+def test_new_files_get_a_line_in_the_list():
+    mine, fx = _install()
+    own, app0 = _tree(mine), os.path.join(fx, 'game', 'app0')
+    stock = _tree(app0)
+    g, lib = _open(fx)
+    m = lib.create('Board')
+    new = os.path.join(m.path, 'romfs', 'PS5', 'STADIUMS', 'OLD_SEA')
+    _write(os.path.join(m.path, 'romfs', 'PS5', 'UI', 'ART', 'TEXTURES', 'A_VERY_LONG_NAME_FOR_A_NEW_PACK_OF_PICTURES.LANG_EN'), b'words')
+    _write(os.path.join(m.path, 'romfs', 'PS5', 'UI', 'NEWFOLDER', 'DEEP', 'ZZ.SCR'), b'script')
+    _write(os.path.join(new, 'EFFECTS.SCR'), b'no such folder in this install')
+    for _ in range(2):
+        changed, problems = lib.apply(**QUIET)
+        assert len(changed) == 2 and len(problems) == 1 and 'EFFECTS.SCR is not a game file' in problems[0], problems
+        rows = [(n, s) for n, s, _, _ in g._list()]
+        assert len(rows) == 11 and rows == sorted(rows) and ('PS5/UI/NEWFOLDER/DEEP/ZZ.SCR', 6) in rows
+        head = _read(g.tsv).split(b'\0')[:2]
+        assert head[0] == b'11' and head[1].endswith(b'PICTURES.LANG_EN')
+        assert _read(g.path('NSW/UI/NEWFOLDER/DEEP/ZZ.SCR')) == b'script' and _tree(mine) == own
+    assert not lib.pending()
+    lib.restore(**QUIET)
+    assert _tree(app0) == stock and _tree(mine) == own and not os.path.exists(g.news)
+    lib.apply(**QUIET)                                                # FastballX links the folder again in between
+    ui = os.path.join(app0, 'PS5', 'UI')
+    ps5.drop_folder(ui)
+    ps5.make_link(os.path.join(mine, 'PS5', 'UI'), ui)
+    lib.restore(**QUIET)
+    assert _tree(app0) == stock and _tree(mine) == own
+
+
 if __name__ == '__main__':
     for name, f in list(globals().items()):
         if name.startswith('test_'):

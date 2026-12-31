@@ -442,6 +442,7 @@ class Library:
         for rel in rels:
             self.game.put_back(rel)
         self._fix_sizes(rels)
+        self.game.remove_added()
         for folder in self.game.close_links():
             log(f'{folder} stays open: it holds a change from another tool')
         try:
@@ -501,7 +502,15 @@ class Library:
         done, problems, changed = 0, [], []
         for rel, (m, src) in files.items():
             if not os.path.exists(self.game.path(rel)):
-                problems.append(f'{m.name}: {rel} is not a game file')
+                why = self.game.fits(rel, src)
+                if why:
+                    problems.append(f'{m.name}: {self.game.shown(rel)} {why}.')
+                elif self.game.add(src, rel):
+                    changed.append(rel)
+                    log(f'{self.game.shown(rel)}  (new file, {m.name})')
+                else:
+                    problems.append(f'{m.name}: {self.game.shown(rel)} is not a game file')
+                done += 1
                 continue
             why = self.game.fits(rel, src)
             if why:

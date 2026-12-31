@@ -174,11 +174,27 @@ def _sadpcm_wav(data, out_wav, stereo=False):
         w.writeframes(pcm.astype('<i2').tobytes())
 
 
+_TABLES = {}
+
+
 def skx_table(skx_path):
-    """Where each sample of an SKX archive starts: [(sample index, byte offset or None)]. Offsets come from the
-    .TBL file next to it: the sector size is the u16 at 0x18 and 6-byte records start at 0x64 (u32 sector, u16
-    kind). Kind 0x0100 is a timer delay with no audio (None here). Some archives count sectors from the start of
-    the file and some from the end of the first sector, so the first sound is looked at to tell which."""
+    """Where each sample of an SKX archive starts: [(sample index, byte offset or None)]. The .TBL file next to it has
+    the sector size as the u16 at 0x18 and 6-byte records from 0x64: u32 sector, u16 kind. Kinds without sound (None
+    here): 0x0100 a pause, 0 a sample this version of the game left out, 0x.E.. a crowd script.
+
+    Small archives count sectors from the start of the file or from the end of the first sector. Big ones (MUSIC) count
+    them from a base, one for every 22 samples, in a second table. Where neither fits, the sounds are found in the
+    archive one after another, in the order of their records (as Fastball Mod Manager does)."""
+    st, tb = os.stat(skx_path), os.stat(skx_path[:-4] + '.TBL')
+    key = (skx_path, st.st_size, st.st_mtime_ns, tb.st_size, tb.st_mtime_ns)
+    if key not in _TABLES:
+        if len(_TABLES) > 12:
+            _TABLES.clear()
+        _TABLES[key] = _skx_table(skx_path)
+    return _TABLES[key]
+
+
+def _skx_table(skx_path):
     with open(skx_path[:-4] + '.TBL', 'rb') as f:
         t = f.read()
     if t[:4] != b'STBL' or len(t) < 0x64:
@@ -188,20 +204,37 @@ def skx_table(skx_path):
     if 0x64 + count * 6 > len(t):
         raise ValueError('SKX table is shorter than its sample count')
     recs = [struct.unpack_from('<IH', t, 0x64 + i * 6) for i in range(count)]
-    sounds = [v for v, kind in recs if kind != 0x0100]
-    base = None
+    clips = [i for i, (_, kind) in enumerate(recs) if kind not in (0, 0x0100) and (kind >> 8) & 0x0F != 0x0E]
+    out = [None] * count
+    if not clips:                                  # an archive of pauses and nothing else
+        return list(enumerate(out))
+    ways = [lambda i: recs[i][0] * sector, lambda i: (recs[i][0] + 1) * sector]
+    at, groups = 0x64 + count * 10 + 12, -(-count // 22)
+    if at + groups * 4 <= len(t):
+        bases = struct.unpack_from(f'<{groups}I', t, at)
+        ways += [lambda i: (bases[i // 22] + recs[i][0]) * sector, lambda i: (bases[i // 22] + recs[i][0] + 1) * sector]
+    probe = sorted({clips[k * (len(clips) - 1) // 40] for k in range(41)})     # from all over the archive
     with open(skx_path, 'rb') as f:
-        for v in sounds[:8]:
-            for cand in (0, sector):
-                f.seek(v * sector + cand)
-                if f.read(4) == b'XVAG':
-                    base = cand
-                    break
-            if base is not None:
-                break
-    if base is None:                 # an archive of pauses and nothing else
-        return [(i, None) for i in range(count)]
-    return [(i, v * sector + base if kind != 0x0100 else None) for i, (v, kind) in enumerate(recs)]
+        def sound(pos):
+            f.seek(pos)
+            return f.read(4) == b'XVAG'
+        for way in ways:
+            if all(sound(way(i)) for i in probe):
+                for i in clips:
+                    out[i] = way(i)
+                return list(enumerate(out))
+        found, pos = [], 0
+        size = f.seek(0, 2)
+        while pos < size:                          # every sector that starts a sound
+            f.seek(pos)
+            block = f.read(sector * 4096)
+            found += [pos + k for k in range(0, len(block), sector) if block[k:k + 4] == b'XVAG']
+            pos += sector * 4096
+    if len(found) != len(clips):
+        raise ValueError('This archive\'s list doesn\'t match its sounds.')
+    for i, pos in zip(clips, found):
+        out[i] = pos
+    return list(enumerate(out))
 
 
 def skx_clip(skx_path, index):
