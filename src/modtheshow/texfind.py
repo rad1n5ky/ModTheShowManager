@@ -52,14 +52,21 @@ class TextureFinder:
 
     def candidates(self, model_rel, texname):
         folders = self._index()
+        if model_rel.startswith('PS4/'):                   # some PS5 models are there, their textures with the rest
+            model_rel = 'NSW/' + model_rel[4:]
         d = model_rel.rpartition('/')[0]
         out = []
         def add(p):
             if p in self._set and p not in out:
                 out.append(p)
         if '/CHARACTERS/' in model_rel and self.uniform_folder:
-            for p in sorted(folders.get(self.uniform_folder, [])):
-                add(p)
+            if getattr(self.game, 'ps5', False):
+                from .ps5kit import packs
+                for p in packs(self.game, self.uniform_folder):
+                    add(p)
+            else:
+                for p in sorted(folders.get(self.uniform_folder, [])):
+                    add(p)
         add(model_rel[:-4] + '.TEX')
         add(f'{d}/{texname.upper()}.TEX')
         parts = d.split('/')

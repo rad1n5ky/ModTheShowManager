@@ -256,6 +256,8 @@ class UniformsPage(CollectionPage):
     MODE_HIDES_INSPECTOR = (2, 3, 4)
 
     def __init__(self, main):
+        if main.game.ps5:
+            self.SUB = 'Pick a team and a uniform, then swap any part with your own PNG and see it On a Player.'
         super().__init__(main)
         from .playerpreview import PlayerPreview
         from .schedule import ScheduleEditor, TeamUniforms, UniformList
@@ -267,9 +269,8 @@ class UniformsPage(CollectionPage):
         self.builder = JerseyBuilder(main)
         self.add_modes(('Textures', 'On a Player', 'Builder', 'Schedule', 'Uniform List'),
                        [self.preview, self.builder, self.schedule, self.unilist])
-        if main.game.ps5:                       # both are drawn for the Switch game's jersey
-            for i in (1, 2):
-                self.mode_group.button(i).hide()
+        if main.game.ps5:                       # it draws on the Switch game's jersey
+            self.mode_group.button(2).hide()
         self._team_shown = None
 
     def _folder(self):

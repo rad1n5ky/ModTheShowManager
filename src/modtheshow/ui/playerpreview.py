@@ -6,7 +6,7 @@ import numpy as np
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from .. import modellib, uniform_text
+from .. import modellib, ps5kit, uniform_text
 from ..texfind import TextureFinder
 from . import viewer3d
 from .common import button, label
@@ -63,7 +63,7 @@ class PlayerPreview(QWidget):
         self.quality.currentIndexChanged.connect(self._quality_changed)
         self.quality.hide()
         self.note = label('', 'Sub')
-        bar.addWidget(self.note, 1)
+        bar.addStretch(1)
         bar.addWidget(button('Front', on_click=lambda: self._turn(0.0)))
         bar.addWidget(button('Back', on_click=lambda: self._turn(3.14159)))
         self.b_helmet = button('Helmet', on_click=self.refresh)
@@ -73,6 +73,7 @@ class PlayerPreview(QWidget):
         self.b_image = button('Save Image', on_click=self.save_image)
         bar.addWidget(self.b_image)
         lay.addLayout(bar)
+        lay.addWidget(self.note)
         self.gl = viewer3d.available()
         self._lay = lay
         if self.gl:
@@ -91,6 +92,9 @@ class PlayerPreview(QWidget):
                 return p
         hit = self.main.mod_png(pack, name)
         return hit[1] if hit else None
+
+    def _jersey_folder(self):
+        return ps5kit.folders(self.folder)[0] if getattr(self.main.game, 'ps5', False) else self.folder
 
     def _fill_fonts(self):
         if self._font_rows:
@@ -113,7 +117,7 @@ class PlayerPreview(QWidget):
             self.font.setCurrentIndex(0)
             return
         from ..texlib import Tex
-        dst_pack = f'{self.folder}/UNIFORM.TEX'
+        dst_pack = f'{self._jersey_folder()}/UNIFORM.TEX'
         try:
             with Tex(self.main.source(f'{src}/UNIFORM.TEX'), readonly=True) as srct, \
                     Tex(self.main.source(dst_pack), readonly=True) as dstt:
@@ -166,18 +170,23 @@ class PlayerPreview(QWidget):
         files = set(self.main.game.files)
         hq = self.gl and self.view.hq
         pname, pnum = self.name.text().strip(), self.number.text().strip()
-        helmet = self.b_helmet.isChecked() and HELMET in files and modellib.gpu_path(HELMET) in files
+        ps5 = getattr(self.main.game, 'ps5', False)
+        parts, hat = ([(r, None) for r in ps5kit.PARTS], ps5kit.HELMET) if ps5 else (PARTS, HELMET)
+        helmet = self.b_helmet.isChecked() and hat in files and modellib.gpu_path(hat) in files
+        no_jersey = ps5 and f'{self._jersey_folder()}/UNIFORM.TEX' not in files
         self.note.setText('Dressing the player…')
 
         def work(job):
             meshes = []
             size = 4096 if hq else 1024
-            any_rel = PARTS[0][0]
+            any_rel = parts[0][0]
             letters = self.finder.image(any_rel, 'letters-color', 4096)
             numbers = self.finder.image(any_rel, 'numbers-color', 4096)
             overlay = uniform_text.back_image(letters, numbers, pname, pnum) if (pname or pnum) else None
+            chest = self.finder.image(any_rel, 'chestdecal-color', 4096) if ps5 else None
+            rect = ps5kit.chest_rect(self.main.source(ps5kit.UNIS), folder) if chest is not None else None
             shoes_done = cap_done = False
-            for rel, keep in PARTS + ([(HELMET, None)] if helmet else []):
+            for rel, keep in parts + ([(hat, None)] if helmet else []):
                 if ('SHOES' in rel and shoes_done) or ('/CAP' in rel and (cap_done or helmet)):
                     continue
                 if rel not in files or modellib.gpu_path(rel) not in files:
@@ -192,7 +201,7 @@ class PlayerPreview(QWidget):
                     self._models[rel] = M
                 shoes_done = shoes_done or 'SHOES' in rel
                 cap_done = cap_done or '/CAP' in rel
-                offset = OFFSETS['CAP'] if '/CAP' in rel or rel == HELMET else None
+                offset = OFFSETS['CAP'] if '/CAP' in rel or rel == hat else None
                 seen = set()
                 for i, d in enumerate(M.draws):
                     name = d['name'].split(' (')[0]
@@ -209,7 +218,7 @@ class PlayerPreview(QWidget):
                     except Exception:
                         continue
                     maps = M.material_maps(i)
-                    if rel == HELMET:
+                    if rel == hat:
                         # the shell and one ear flap; the model also carries the other flap and both jaw guards
                         shell = maps['color'] == 'helmetnew-color'
                         flap = maps['color'] == 'helmet-color' and p[:, 0].max() <= 0 and p[:, 1].min() > -0.45
@@ -217,6 +226,8 @@ class PlayerPreview(QWidget):
                             continue
                     if 'SHOES' in rel and len(p):
                         p = p + np.array([SHOE_GAP if p[:, 0].mean() > 0 else -SHOE_GAP, 0, 0], np.float32)
+                    if ps5 and '/PANTS/' in rel:
+                        p = ps5kit.fit_pants(p)
                     if offset is not None:
                         p = p + np.array(offset, np.float32)
                     tex = maps['color']
@@ -227,7 +238,13 @@ class PlayerPreview(QWidget):
                     if hq and not skin:
                         entry['normal'] = self.finder.image(rel, maps['normal'], size) if maps['normal'] else None
                         entry['rough'] = self.finder.image(rel, maps['rough'], size) if maps['rough'] else None
-                    if 'JERSEY' in rel and overlay is not None:
+                    if rel == ps5kit.JERSEY and i == 1:
+                        # chest and back each carry a print of their own, so they are drawn apart
+                        front, rest = ps5kit.split_front(p, t)
+                        if chest is not None and len(front):
+                            meshes.append(dict(entry, t=front, uvn=ps5kit.chest_uv(p, rect), overlay=chest))
+                            entry['t'] = rest
+                    if 'JERSEY' in rel and overlay is not None and not (ps5 and i == 0):
                         entry['uvn'] = uniform_text.back_uv(p, n)
                         entry['overlay'] = overlay
                     meshes.append(entry)
@@ -256,7 +273,9 @@ class PlayerPreview(QWidget):
                 self._turn(0.0)
                 self.view.dist = 3.7
             team = folder.split('/')
-            self.note.setText(f'{team[-2]} · {team[-1]}  ·  drag to turn, wheel to zoom')
+            self.note.setText(f'{team[-2]} · {team[-1]}  ·  ' + (
+                'this uniform has no jersey for the PS5 player, so only the cap is real' if no_jersey
+                else 'drag to turn, wheel to zoom'))
 
         job = Job(work)
         job.sig.done.connect(done)

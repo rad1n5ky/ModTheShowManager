@@ -310,6 +310,43 @@ def test_new_files_get_a_line_in_the_list():
     assert _tree(app0) == stock and _tree(mine) == own
 
 
+def test_player():
+    """On a Player: which packs dress the player, and where the chest lettering goes."""
+    from modtheshow import modellib, ps5kit
+    from modtheshow.texfind import TextureFinder
+    a, b = 'NSW/UNIFORMS25/AL/SEA/TB4H', 'NSW/UNIFORMS/AL/SEA/TB4H'
+    assert ps5kit.folders(a) == ps5kit.folders(b) == (a, b)
+    assert modellib.gpu_path('PS4/X/CAP.PS4') == 'PS4/X/CAP.0.PS4' and modellib.gpu_path('NSW/X/A.MOD') == 'NSW/X/A.0.MOD'
+
+    class Game:
+        ps5 = True
+        files = [f'{a}/UNIFORM.TEX', f'{a}/PANTS.TEX', f'{b}/UNIFORM.TEX', f'{b}/PANTS.TEX', f'{b}/CAPHELMET.TEX',
+                 'NSW/CHARACTERS/ACCESSORIES/SHOES/SHOES_X.TEX']
+        original = staticmethod(lambda rel: rel)
+
+        def file_set(self):
+            return set(self.files)
+    f = TextureFinder(Game())
+    for folder in (a, b):                       # the older jersey and pants never dress the PS5 player
+        f.uniform_folder = folder
+        assert f.candidates(ps5kit.JERSEY, 'jersey-color')[:3] == [f'{a}/UNIFORM.TEX', f'{a}/PANTS.TEX', f'{b}/CAPHELMET.TEX']
+    assert 'NSW/CHARACTERS/ACCESSORIES/SHOES/SHOES_X.TEX' in f.candidates('PS4/CHARACTERS/ACCESSORIES/SHOES/SHOES_X.PS4', 'x')
+
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 'MLBUNIS.JSON')
+        _write(p, b'{"uniforms": [{"uniform_path": "AL/SEA", "assetname": "tb4h", "decalInfo": "359,481,1331,665"}]}')
+        rect = ps5kit.chest_rect(p, a)
+        assert rect == (359, 481, 1331, 665)
+        assert ps5kit.chest_rect(p, 'NSW/UNIFORMS/AL/SEA/HOME') == ps5kit.USUAL_RECT
+        assert ps5kit.chest_rect(os.path.join(d, 'none'), a) == ps5kit.USUAL_RECT
+    pos = np.array([[0, 1.35, .4], [-.3, 1.35, .4], [.3, 1.35, .4], [0, 1.6, .4], [0, .5, .4]], np.float32)
+    uv = ps5kit.chest_uv(pos, rect)
+    assert abs(uv[0, 0] - .5) < .01 and uv[1, 0] < .5 < uv[2, 0]          # centred, and not mirrored
+    assert uv[3, 1] < uv[0, 1] < 1 < uv[4, 1]                              # higher up is higher in the picture
+    front, rest = ps5kit.split_front(np.array([[0, 1, .3], [.1, 1, .3], [0, 1.1, .3], [0, 1, -.3]]), np.array([[0, 1, 2], [0, 1, 3]]))
+    assert front.tolist() == [[0, 1, 2]] and rest.tolist() == [[0, 1, 3]]
+
+
 if __name__ == '__main__':
     for name, f in list(globals().items()):
         if name.startswith('test_'):

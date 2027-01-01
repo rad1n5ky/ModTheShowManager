@@ -655,7 +655,7 @@ def read_obj(path):
 
 def gpu_path(desc_rel):
     """NSW/OBJECTS/G4GAMEBAT.MOD -> NSW/OBJECTS/G4GAMEBAT.0.MOD"""
-    return desc_rel[:-4] + '.0.MOD'
+    return desc_rel[:-4] + '.0' + desc_rel[-4:]
 
 
 def is_model(rel):
